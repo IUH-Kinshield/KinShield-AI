@@ -25,4 +25,5 @@ class XRayAnalysisResponse(BaseModel):
     elderly_voice_script: str
     recommended_actions: List[str] = Field(default_factory=list)
     findings: List[AgentFinding] = Field(default_factory=list)
+    forensics: Optional[Dict[str, Any]] = None
     engine: str = "heuristic-fallback"

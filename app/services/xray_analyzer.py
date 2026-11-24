@@ -1,9 +1,13 @@
+import asyncio
 import json
 import unicodedata
 from typing import Any, Dict, List, Optional
 
 from app.core.config import get_settings
 from app.core.prompt_loader import load_prompt
+from app.forensics.fusion import fuse_forensics_signals
+from app.forensics.image_forensics import analyze_image_forensics
+from app.forensics.url_inspector import inspect_url_forensics
 from app.providers.claude_client import call_claude_json
 from app.schemas.xray import AgentFinding, XRayAnalysisResponse
 
@@ -13,11 +17,22 @@ def _strip_accents(text: str) -> str:
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).replace("đ", "d")
 
 
+def _score_to_level(score: int) -> str:
+    if score >= 90:
+        return "LOCKDOWN"
+    if score >= 75:
+        return "BLOCK"
+    if score >= 50:
+        return "WARN"
+    return "SAFE"
+
+
 def heuristic_xray_analysis(
     text: Optional[str],
     url: Optional[str],
     has_image: bool,
     tier1_signals: Optional[Dict[str, Any]],
+    forensics_report: Optional[Dict[str, Any]] = None,
 ) -> XRayAnalysisResponse:
     raw = f"{text or ''} {url or ''}".strip()
     norm = _strip_accents(raw)
@@ -26,15 +41,35 @@ def heuristic_xray_analysis(
     t1_flags: List[str] = list(t1.get("flags", []) or [])
     vietqr = t1.get("vietQr")
 
-    has_apk = ".apk" in norm or "dichvucong" in norm or "vneid" in norm
-    has_otp = any(k in norm for k in ["otp", "mat khau", "6 so", "ma pin", "nhap the"])
-    has_bill = any(
-        k in norm
-        for k in ["bien lai", "chuyen roi", "chua noi tien", "giao hang gap", "bill", "photoshop"]
+    fused = forensics_report or fuse_forensics_signals(t1, None, None)
+    fused_score = int(fused.get("combinedScore", t1_score) or 0)
+    fused_flags: List[str] = list(fused.get("flags", []) or t1_flags)
+    url_rep = fused.get("urlInspector") or {}
+    img_rep = fused.get("imageInspector") or {}
+    url_signals = url_rep.get("signals") or {}
+
+    has_apk = (
+        ".apk" in norm
+        or "dichvucong" in norm
+        or "vneid" in norm
+        or bool(url_signals.get("directApk"))
+        or bool(url_signals.get("hasApkLink"))
+    )
+    has_otp = (
+        any(k in norm for k in ["otp", "mat khau", "6 so", "ma pin", "nhap the"])
+        or bool(url_signals.get("hasPasswordInput"))
+        or bool(url_signals.get("hasSensitivePrompt"))
+    )
+    has_bill = (
+        any(
+            k in norm
+            for k in ["bien lai", "chuyen roi", "chua noi tien", "giao hang gap", "bill", "photoshop"]
+        )
+        or int(img_rep.get("forensicsScore", 0) or 0) >= 45
     )
     has_momo_phish = any(
         k in norm for k in ["m0mo", "hoan tien", "tri an", "nhan qua", "trung thuong"]
-    )
+    ) or bool(url_signals.get("matchedBrands"))
     has_isolation = any(
         k in norm
         for k in ["khong chia se", "khong duoc ke", "giu bi mat", "15 phut", "truoc 21h", "khan cap"]
@@ -56,14 +91,14 @@ def heuristic_xray_analysis(
             f"STK {vietqr.get('accountNumber', 'Ẩn')}. Cần đối chiếu kỹ tên người nhận."
         )
 
-    a2_score = max(12, t1_score)
-    if t1_flags:
-        a2_detail = " • ".join(t1_flags[:3])
+    a2_score = max(12, fused_score)
+    if fused_flags:
+        a2_detail = " • ".join(fused_flags[:3])
     elif has_bill:
         a2_score = max(a2_score, 88)
         a2_detail = "Có dấu hiệu kịch bản ảnh biên lai chuyển khoản giả (giục giao hàng gấp khi tài khoản chưa nổi tiền)."
     elif has_image:
-        a2_detail = "Đã tiếp nhận ảnh chụp màn hình để đối chiếu dấu hiệu giao diện và biên lai giả."
+        a2_detail = "Đã chạy kiểm tra ELA & EXIF trên ảnh chụp màn hình — chưa phát hiện dấu vết chỉnh sửa bất thường."
     else:
         a2_detail = "Chưa ghi nhận tên miền giả mạo hay đường dẫn bất thường."
 
@@ -74,15 +109,15 @@ def heuristic_xray_analysis(
         a3_score = 95
         category = "Giả mạo Công an / Dịch vụ công VNeID"
         a3_detail = "Khớp kịch bản giả cán bộ yêu cầu cài ứng dụng dịch vụ công giả kèm đe dọa khóa tài khoản."
-    elif has_momo_phish:
+    elif has_momo_phish and (has_otp or fused_score >= 50):
         a3_score = 94
         category = "Giả mạo thương hiệu Ví điện tử / Hoàn tiền"
-        a3_detail = "Đánh vào ưu đãi hoàn tiền kết hợp tên miền giả mạo và thúc ép trước giờ chót."
+        a3_detail = "Đánh vào ưu đãi hoàn tiền kết hợp trang web giả mạo thu thập thông tin đăng nhập/OTP."
     elif has_bill:
         a3_score = 90
         category = "Nghi vấn Bill chuyển khoản giả"
-        a3_detail = "Dùng áp lực shipper đứng chờ để chủ cửa hàng giao hàng trước khi kiểm tra số dư thật."
-    elif has_rent_scam or (vietqr and t1_score >= 55):
+        a3_detail = "Phát hiện dấu hiệu chỉnh sửa ảnh biên lai hoặc dùng áp lực giao hàng trước khi tài khoản nổi tiền thật."
+    elif has_rent_scam or (vietqr and fused_score >= 55):
         a3_score = 86
         category = "Quishing / Lừa đảo cọc ảo qua VietQR"
         a3_detail = "Dấu hiệu giục đặt cọc nhanh qua mã QR hoặc đường dẫn rút gọn che giấu đích đến."
@@ -91,16 +126,8 @@ def heuristic_xray_analysis(
         category = "Thao túng tâm lý chiếm đoạt tài khoản"
         a3_detail = "Phát hiện ngôn ngữ thúc ép thời gian và yêu cầu thông tin bảo mật."
 
-    final_score = min(99, max(a1_score, a2_score, a3_score, t1_score))
-    level = (
-        "LOCKDOWN"
-        if final_score >= 90
-        else "BLOCK"
-        if final_score >= 75
-        else "WARN"
-        if final_score >= 50
-        else "SAFE"
-    )
+    final_score = min(99, max(a1_score, a2_score, a3_score, fused_score))
+    level = _score_to_level(final_score)
 
     if final_score >= 75:
         verdict = f"Phát hiện nguy cơ cao: {category}"
@@ -177,6 +204,7 @@ def heuristic_xray_analysis(
                 detail=f"Kết luận tổng hợp mức {level} ({final_score}/100) — sẵn sàng đọc cảnh báo và báo Máy Con.",
             ),
         ],
+        forensics=fused,
         engine="heuristic-fallback",
     )
 
@@ -188,12 +216,24 @@ async def analyze_xray_multiagent(
     image_mime: Optional[str],
     tier1_signals: Optional[Dict[str, Any]],
 ) -> XRayAnalysisResponse:
+    # Block 1: Run Active URL Forensics & Image Forensics (ELA + EXIF) in parallel
+    url_task = inspect_url_forensics(url=url, text=text)
+    image_task = asyncio.to_thread(analyze_image_forensics, image_base64)
+    url_report, image_report = await asyncio.gather(url_task, image_task)
+
+    fused_forensics = fuse_forensics_signals(
+        tier1_signals=tier1_signals,
+        url_report=url_report,
+        image_report=image_report,
+    )
+
     if get_settings().claude_configured:
         spec = load_prompt("xray_agents")
         prompt = spec.render_user(
             text=text or "(Không có)",
             url=url or "(Không có)",
             tier1_json=json.dumps(tier1_signals or {}, ensure_ascii=False),
+            forensics_json=json.dumps(fused_forensics, ensure_ascii=False),
         )
         try:
             claude_res = await call_claude_json(
@@ -201,14 +241,26 @@ async def analyze_xray_multiagent(
                 system_prompt=spec.system_prompt,
                 image_base64=image_base64,
                 image_mime=image_mime,
-                max_tokens=1400,
+                max_tokens=1500,
                 timeout_sec=15.0,
             )
             if claude_res:
                 data, used_model = claude_res
+                # Safety floor: deterministic forensics proof cannot be downplayed by LLM
+                hard_score = int(fused_forensics.get("combinedScore", 0) or 0)
+                if hard_score >= 85 and int(data.get("risk_score", 0) or 0) < hard_score:
+                    data["risk_score"] = hard_score
+                    data["level"] = _score_to_level(hard_score)
+                data["forensics"] = fused_forensics
                 data["engine"] = used_model
                 return XRayAnalysisResponse.model_validate(data)
         except Exception:
             pass
 
-    return heuristic_xray_analysis(text, url, bool(image_base64), tier1_signals)
+    return heuristic_xray_analysis(
+        text=text,
+        url=url,
+        has_image=bool(image_base64),
+        tier1_signals=tier1_signals,
+        forensics_report=fused_forensics,
+    )

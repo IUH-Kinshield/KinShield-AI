@@ -6,3 +6,7 @@ httpx>=0.28.0
 python-multipart>=0.0.18
 edge-tts>=6.1.12
 pyyaml>=6.0.2
+beautifulsoup4>=4.12.3
+pillow>=11.0.0
+numpy>=2.1.0
+exifread>=3.0.0
