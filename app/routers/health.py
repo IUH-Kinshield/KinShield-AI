@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+import time
 from typing import Dict
 from fastapi import APIRouter
 
@@ -5,16 +7,18 @@ from app.core.config import get_settings
 from app.core.prompt_loader import load_prompt
 
 router = APIRouter(tags=["health"])
+_STARTED_AT = time.monotonic()
 
 
-@router.get("/health")
-async def health() -> Dict[str, object]:
+def _build_health_payload() -> Dict[str, object]:
     settings = get_settings()
     call_spec = load_prompt("call_analysis")
     xray_spec = load_prompt("xray_agents")
     return {
         "service": "kinshield-ai",
         "status": "ok",
+        "uptime_sec": int(time.monotonic() - _STARTED_AT),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "active_provider": "claude" if settings.claude_configured else "heuristic-fallback",
         "claude_configured": settings.claude_configured,
         "text_model": settings.anthropic_model,
@@ -24,3 +28,10 @@ async def health() -> Dict[str, object]:
             xray_spec.name: xray_spec.version,
         },
     }
+
+
+@router.get("/")
+@router.get("/health")
+@router.get("/api/health")
+async def health() -> Dict[str, object]:
+    return _build_health_payload()
