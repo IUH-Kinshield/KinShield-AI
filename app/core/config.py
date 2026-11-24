@@ -14,6 +14,13 @@ class Settings:
     anthropic_base_url: str
     tts_voice: str
     prompt_reload: bool
+    qdrant_url: str
+    qdrant_api_key: str
+    qdrant_collection: str
+    embedding_provider: str
+    embedding_model: str
+    embedding_api_key: str
+    embedding_base_url: str
 
     @property
     def claude_configured(self) -> bool:
@@ -46,4 +53,13 @@ def get_settings() -> Settings:
         ),
         tts_voice=os.getenv("TTS_VOICE", "vi-VN-HoaiMyNeural").strip(),
         prompt_reload=os.getenv("PROMPT_RELOAD", "").lower() in {"1", "true", "yes"},
+        qdrant_url=os.getenv("QDRANT_URL", "").strip(),
+        qdrant_api_key=os.getenv("QDRANT_API_KEY", "").strip(),
+        qdrant_collection=os.getenv("QDRANT_COLLECTION", "vn_scam_patterns").strip(),
+        embedding_provider=os.getenv("EMBEDDING_PROVIDER", "auto").strip().lower(),
+        embedding_model=os.getenv(
+            "EMBEDDING_MODEL", "intfloat/multilingual-e5-small"
+        ).strip(),
+        embedding_api_key=os.getenv("EMBEDDING_API_KEY", "").strip(),
+        embedding_base_url=os.getenv("EMBEDDING_BASE_URL", "").strip().rstrip("/"),
     )

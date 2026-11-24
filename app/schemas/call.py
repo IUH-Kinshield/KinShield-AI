@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -26,4 +26,5 @@ class CallAnalysisResponse(BaseModel):
     detected_tactics: List[str] = Field(default_factory=list)
     counter_question: Optional[str] = None
     voice_warning_script: Optional[str] = None
+    matched_patterns: List[Dict[str, Any]] = Field(default_factory=list)
     engine: str = "heuristic-fallback"

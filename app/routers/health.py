@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from app.core.config import get_settings
 from app.core.prompt_loader import load_prompt
+from app.rag.qdrant_store import get_scam_rag
 
 router = APIRouter(tags=["health"])
 _STARTED_AT = time.monotonic()
@@ -27,6 +28,7 @@ def _build_health_payload() -> Dict[str, object]:
             call_spec.name: call_spec.version,
             xray_spec.name: xray_spec.version,
         },
+        "rag": get_scam_rag().status(),
     }
 
 

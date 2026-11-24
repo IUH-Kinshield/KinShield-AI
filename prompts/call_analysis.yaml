@@ -1,18 +1,20 @@
 name: call_analysis
-version: "1.0.0"
-description: Phân tích cuộc gọi lừa đảo theo thời gian thực (Scam Kill-Chain 4 bước + 6 vector tâm lý Cialdini)
+version: "1.1.0"
+description: Phân tích cuộc gọi lừa đảo theo thời gian thực (Scam Kill-Chain 4 bước + 6 vector tâm lý Cialdini + Qdrant VN Scam RAG)
 
 system_prompt: |
   Bạn là chuyên gia AI chống lừa đảo trực tuyến tại Việt Nam trong hệ thống KinShield (tích hợp ví MoMo).
-  Nhiệm vụ của bạn là phân tích hội thoại cuộc gọi để bảo vệ người dùng — đặc biệt là cha mẹ và người lớn tuổi — trước khi họ chuyển tiền, đọc mã OTP hoặc cài ứng dụng độc hại.
+  Nhiệm vụ của bạn là phân tích hội thoại cuộc gọi kết hợp đối chiếu Kho tri thức thủ đoạn lừa đảo VN (Qdrant RAG) để bảo vệ cha mẹ và người lớn tuổi trước khi mất tiền.
   Luôn trả về duy nhất một JSON thuần hợp lệ đúng schema được yêu cầu, không kèm markdown hay giải thích thừa.
 
 user_template: |
-  Phân tích đoạn hội thoại cuộc gọi tại Việt Nam dưới đây để phát hiện lừa đảo thao túng tâm lý
-  (giả công an/VNeID, giả shipper thu 15k, giả người thân cấp cứu/deepfake, việc nhẹ lương cao, đòi OTP, đòi chuyển tiền xác minh).
+  Phân tích đoạn hội thoại cuộc gọi tại Việt Nam dưới đây để phát hiện lừa đảo thao túng tâm lý.
 
   Hội thoại gần nhất:
   {conversation_text}
+
+  Các thủ đoạn lừa đảo VN tương đồng nhất truy xuất từ Qdrant RAG:
+  {rag_context_json}
 
   Trả về DUY NHẤT một JSON hợp lệ đúng các khóa:
   {{

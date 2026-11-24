@@ -10,3 +10,5 @@ beautifulsoup4>=4.12.3
 pillow>=11.0.0
 numpy>=2.1.0
 exifread>=3.0.0
+qdrant-client>=1.14.0
+fastembed>=0.7.0; python_version < "3.14"

@@ -7,11 +7,13 @@ from app.services.xray_analyzer import heuristic_xray_analysis
 def run_checks() -> None:
     call_prompt = load_prompt("call_analysis")
     xray_prompt = load_prompt("xray_agents")
-    assert call_prompt.version == "1.0.0"
-    assert xray_prompt.version == "1.1.0"
+    assert call_prompt.version == "1.1.0"
+    assert xray_prompt.version == "1.2.0"
     assert "{conversation_text}" in call_prompt.user_template
+    assert "{rag_context_json}" in call_prompt.user_template
     assert "{tier1_json}" in xray_prompt.user_template
     assert "{forensics_json}" in xray_prompt.user_template
+    assert "{rag_context_json}" in xray_prompt.user_template
 
     safe_call = heuristic_call_analysis("Mẹ ơi chiều nay con ghé về ăn cơm nha", [])
     assert safe_call.level == "SAFE"

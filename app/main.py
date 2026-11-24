@@ -1,14 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import call, health, tts, xray
+from app.routers import call, health, rag, tts, xray
 
 
 def create_app() -> FastAPI:
     app = FastAPI(
         title="KinShield AI Service",
-        description="Claude-powered Multi-Agent Scam Detection, Psychological Kill-Chain & Vietnamese TTS",
-        version="1.0.0",
+        description="Claude-powered Multi-Agent Scam Detection, Active Forensics, Qdrant VN RAG & Vietnamese TTS",
+        version="1.2.0",
     )
 
     app.add_middleware(
@@ -23,6 +23,7 @@ def create_app() -> FastAPI:
     app.include_router(call.router)
     app.include_router(xray.router)
     app.include_router(tts.router)
+    app.include_router(rag.router)
     return app
 
 

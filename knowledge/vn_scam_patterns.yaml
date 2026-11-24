@@ -1,0 +1,311 @@
+version: "1.0.0"
+source: "Tổng hợp cảnh báo Cục An ninh mạng (A05), MoMo, NHNN & Cổng Không gian mạng Quốc gia"
+patterns:
+  - id: VN-SCAM-01
+    title: Giả danh Công an / Viện Kiểm sát dọa dính vụ án rửa tiền
+    category: Giả danh cơ quan chức năng
+    severity: LOCKDOWN
+    summary: Đối tượng tự xưng cán bộ Công an, Viện Kiểm sát, Tòa án báo nạn nhân liên quan đường dây rửa tiền hoặc ma túy, yêu cầu giữ bí mật tuyệt đối với gia đình và chuyển tiền vào tài khoản "tạm giữ xác minh".
+    indicators:
+      - Xưng cán bộ công an, trung úy, viện kiểm sát, bộ công an
+      - Đe dọa lệnh bắt giữ, khởi tố, phong tỏa tài khoản
+      - Ép giữ bí mật không được kể cho con cái hay người thân
+      - Yêu cầu chuyển tiền chứng minh trong sạch trong 15-30 phút
+    psych_tactics: [authority, fear, isolation, urgency]
+    counter_question: "Cho tôi xin họ tên, số hiệu và gửi giấy mời chính thức về công an phường."
+    elderly_advice: "Công an không bao giờ làm việc qua điện thoại, không bao giờ dặn giấu con cái và tuyệt đối không yêu cầu chuyển tiền xác minh."
+    keywords: [cong an, vien kiem sat, toa an, rua tien, lenh bat, khoi to, giu bi mat, khong ke con cai, chuyen tien xac minh, tam giu, bo cong an]
+
+  - id: VN-SCAM-02
+    title: Giả Dịch vụ công yêu cầu cài ứng dụng VNeID / Thuế đuôi .apk
+    category: Mã độc chiếm quyền điện thoại (.apk)
+    severity: LOCKDOWN
+    summary: Kẻ gian giả cán bộ phường/xã hoặc cơ quan thuế gọi hướng dẫn cập nhật định danh mức 2, gửi đường dẫn tải tệp .apk ngoài CH Play để cài mã độc đọc trộm OTP và tự rút sạch tiền tài khoản.
+    indicators:
+      - Link lạ chứa chữ dichvucong, vneid, capnhat nhưng không kết thúc bằng .gov.vn
+      - Yêu cầu tải tệp .apk ngoài Google Play / App Store
+      - Hướng dẫn bật quyền Trợ năng (Accessibility) hoặc cho phép nguồn không xác định
+    psych_tactics: [authority, urgency, financial]
+    counter_question: "Tôi sẽ tự ra công an phường cập nhật VNeID trực tiếp, không tải tệp lạ qua mạng."
+    elderly_advice: "Tuyệt đối không tải tệp .apk từ đường dẫn gửi qua Zalo. Ứng dụng nhà nước chỉ tải từ CH Play hoặc App Store chính thức."
+    keywords: [vneid, dich vu cong, .apk, dinh danh muc 2, cai ung dung, cap nhat thong tin, ch play, tro nang, accessibility]
+
+  - id: VN-SCAM-03
+    title: Giả Shipper giao hàng lừa bấm link hủy gói hội viên tự trừ tiền
+    category: Giả danh giao hàng / Hủy gói cước
+    severity: LOCKDOWN
+    summary: Đối tượng gọi báo có đơn hàng yêu cầu chuyển khoản trước, sau đó báo nhầm số tài khoản đăng ký "gói hội viên giao hàng tự động trừ 3.5 triệu/tháng" và gửi link giả mạo dụ nhập mật khẩu ngân hàng và 6 số OTP để hủy.
+    indicators:
+      - Giả shipper Giao Hàng Nhanh, Giao Hàng Tiết Kiệm, Viettel Post
+      - Hù dọa tự động trừ tiền mỗi tháng nếu không hủy ngay trong vài phút
+      - Gửi link Facebook/web lạ yêu cầu đăng nhập ngân hàng và đọc mã OTP
+    psych_tactics: [fear, urgency, financial]
+    counter_question: "Tôi không bấm đường dẫn hủy gói nào cả, anh cứ hoàn đơn về cho cửa hàng."
+    elderly_advice: "Không có gói hội viên giao hàng nào tự động trừ tiền tài khoản ngân hàng. Cô chú tuyệt đối không bấm link và không đọc mã OTP."
+    keywords: [shipper, giao hang, hoi vien, tu dong tru tien, huy goi, ghn, ghtk, viettel post, 3.5 trieu, ma otp, don hang]
+
+  - id: VN-SCAM-04
+    title: Giả giọng AI DeepVoice người thân bị tai nạn cấp cứu phòng mổ
+    category: Giả mạo người thân / DeepVoice
+    severity: LOCKDOWN
+    summary: Kẻ gian dùng cuộc gọi ngắn hoặc công nghệ giả giọng nói AI đóng giả con/cháu đang bị tai nạn, cần tiền mổ gấp và giục chuyển ngay vào tài khoản cá nhân lạ (tự xưng là tài khoản bác sĩ hoặc bạn đi cùng).
+    indicators:
+      - Gọi từ số lạ, âm thanh rè hoặc cúp máy rất nhanh sau vài giây
+      - Báo tai nạn, đang vào phòng mổ, cấp cứu khẩn cấp
+      - Giục chuyển tiền vào số tài khoản mang tên người lạ
+    psych_tactics: [fear, urgency, financial]
+    counter_question: "Dừng máy và gọi thẳng lại vào số điện thoại quen thuộc của con/cháu hoặc gọi người nhà khác xác nhận."
+    elderly_advice: "Cô chú bình tĩnh dừng chuyển tiền ngay. Hãy gọi trực tiếp vào số quen của con để kiểm tra trước khi làm bất cứ giao dịch nào."
+    keywords: [tai nan, cap cuu, phong mo, benh vien, vien phi, chuyen gap, gia giong, deepvoice, con bi tai nan, sap sap nguon]
+
+  - id: VN-SCAM-05
+    title: Giả mạo Ví MoMo / Ngân hàng thông báo hoàn tiền, tri ân, nhận quà
+    category: Phishing Ví điện tử & Ngân hàng
+    severity: LOCKDOWN
+    summary: Gửi tin nhắn hoặc link tên miền nhái (như m0mo-hoantien.xyz, momo-tri-an.vip) dụ khách hàng đăng nhập số điện thoại, mật khẩu ví và mã OTP trước giờ chót để nhận tiền hoàn hoặc quà tri ân.
+    indicators:
+      - Tên miền giả mạo ký tự (m0mo, mom0, momo-vip, momo-hoantien)
+      - Thúc ép xác nhận trước 21h hoặc trong 15 phút để không mất thưởng
+      - Trang đích yêu cầu nhập mật khẩu ví và mã OTP 6 số
+    psych_tactics: [greed, urgency, financial]
+    counter_question: "Tôi sẽ tự mở trực tiếp ứng dụng MoMo trên máy để kiểm tra, không bấm link ngoài."
+    elderly_advice: "Ví MoMo và ngân hàng không bao giờ gửi link lạ bắt nhập mật khẩu hay 6 số OTP để nhận quà hoàn tiền."
+    keywords: [momo, m0mo, hoan tien, tri an, nhan qua, trung thuong, uu dai, truoc 21h, dang nhap vi, ma pin, otp]
+
+  - id: VN-SCAM-06
+    title: Ảnh Bill chuyển khoản giả (Photoshop / Canva) giục giao hàng gấp
+    category: Giả mạo biên lai chuyển khoản
+    severity: BLOCK
+    summary: Kẻ gian chỉnh sửa ảnh biên lai chuyển khoản thành công bằng Photoshop/Canva hoặc web tạo bill giả, sau đó viện cớ lỗi mạng liên ngân hàng và giục chủ shop giao hàng ngay trước khi tiền thực sự nổi trong tài khoản.
+    indicators:
+      - Gửi ảnh chụp màn hình biên lai chuyển khoản nhưng tài khoản chưa báo biến động số dư
+      - Viện cớ lỗi ngân hàng, chuyển khoản chậm, shipper đang đứng đợi gấp
+      - Ảnh có dấu vết chỉnh sửa Photoshop/Canva hoặc sai lệch nén ELA ở ô số tiền
+    psych_tactics: [urgency, financial]
+    counter_question: "Khi nào ứng dụng ngân hàng của tôi báo tiền nổi thật thì tôi mới giao hàng."
+    elderly_advice: "Tuyệt đối không chỉ tin ảnh chụp biên lai chuyển khoản. Phải mở chính ứng dụng ngân hàng hoặc MoMo thấy tiền về thật mới giao hàng."
+    keywords: [bill gia, bien lai, chuyen roi, chua noi tien, giao hang gap, photoshop, canva, chuyen khoan thanh cong, loi ngan hang, shipper cho]
+
+  - id: VN-SCAM-07
+    title: Lừa đặt cọc phòng trọ / homestay / vé concert giá rẻ qua VietQR
+    category: Lừa đảo cọc ảo
+    severity: BLOCK
+    summary: Đăng tin cho thuê phòng đẹp giá rẻ hoặc bán lại vé concert/du lịch, tạo cảm giác khan hiếm có nhiều người hỏi mua để ép nạn nhân quét mã VietQR đặt cọc giữ chỗ ngay rồi chặn liên lạc.
+    indicators:
+      - Giá rẻ bất thường kèm ảnh đẹp long lanh lấy từ mạng
+      - Hối thúc đặt cọc giữ phòng/giữ vé ngay vì sắp có người khác lấy
+      - Từ chối cho xem phòng trực tiếp hoặc giao dịch trung gian
+    psych_tactics: [urgency, greed, financial]
+    counter_question: "Tôi chỉ đặt cọc sau khi đến xem trực tiếp và ký hợp đồng với chính chủ."
+    elderly_advice: "Không chuyển tiền đặt cọc giữ chỗ cho người lạ trên mạng khi chưa kiểm chứng trực tiếp."
+    keywords: [coc phong, giu phong, coc tro, homestay, ve concert, chuyen coc, giu cho, vietqr, gia re, sap het]
+
+  - id: VN-SCAM-08
+    title: Quishing — Dán đè mã QR giả dẫn tới trang đánh cắp tài khoản
+    category: Quishing / Mã QR độc hại
+    severity: BLOCK
+    summary: Đối tượng dán đè mã QR lạ lên mã thanh toán tại cửa hàng, bãi xe hoặc gửi mã QR dẫn tới đường dẫn rút gọn chứa trang web giả mạo ngân hàng thay vì mã chuyển khoản VietQR hợp lệ.
+    indicators:
+      - Mã QR chứa đường dẫn URL rút gọn (bit.ly, tinyurl) thay vì chuẩn VietQR EMVCo
+      - Nội dung quét ra tên chủ tài khoản lạ không khớp tên cửa hàng
+      - Chuyển hướng sang trang đòi đăng nhập mật khẩu hoặc tải ứng dụng
+    psych_tactics: [financial]
+    counter_question: "Hỏi trực tiếp chủ quán xác nhận tên chủ tài khoản nhận tiền trước khi bấm chuyển."
+    elderly_advice: "Khi quét mã QR, luôn kiểm tra kỹ tên người nhận tiền và tuyệt đối không nhập mật khẩu hay OTP vào trang web mở ra từ mã QR."
+    keywords: [qr, quishing, dan de ma qr, quet ma, bit.ly, vietqr, sai ten nguoi nhan]
+
+  - id: VN-SCAM-09
+    title: Tuyển Cộng tác viên online (Shopee/TikTok) nạp tiền làm nhiệm vụ
+    category: Lừa đảo việc nhẹ lương cao
+    severity: LOCKDOWN
+    summary: Mời gọi làm cộng tác viên thả tim, tăng tương tác hoặc chốt đơn ảo trên Shopee/TikTok hưởng hoa hồng 15-30%. Ban đầu trả lãi nhỏ để tạo lòng tin, sau đó yêu cầu nạp số tiền lớn mới được rút cả gốc lẫn lãi.
+    indicators:
+      - Việc nhẹ lương cao, làm tại nhà thu nhập 500 nghìn đến vài triệu mỗi ngày
+      - Yêu cầu nạp tiền trước để làm nhiệm vụ hoặc mở khóa đơn hàng lỗi
+      - Kéo vào nhóm Telegram toàn tài khoản ảo khoe rút được tiền
+    psych_tactics: [greed, urgency, financial]
+    counter_question: "Công việc hợp pháp không bao giờ bắt người lao động nạp tiền túi để làm nhiệm vụ."
+    elderly_advice: "Không có công việc online nào bấm điện thoại nhận hoa hồng cao mà bắt chuyển tiền trước. Hãy thoát nhóm ngay."
+    keywords: [cong tac vien, ctv, viec nhe luong cao, lam nhiem vu, chot don, hoa hong, nap tien, shopee, tiktok, telegram, rut von]
+
+  - id: VN-SCAM-10
+    title: Giả nhân viên Ngân hàng hỗ trợ cập nhật sinh trắc học CCCD
+    category: Phishing Ngân hàng / Sinh trắc học
+    severity: LOCKDOWN
+    summary: Lợi dụng quy định xác thực sinh trắc học giao dịch trên 10 triệu, đối tượng gọi video giả nhân viên ngân hàng hướng dẫn bấm link lạ, chụp CCCD, quay khuôn mặt và đọc OTP để chiếm đoạt tài khoản.
+    indicators:
+      - Tự xưng nhân viên ngân hàng gọi hỗ trợ sinh trắc học từ xa
+      - Yêu cầu gửi ảnh 2 mặt CCCD, gọi video quay mặt và đọc mã OTP
+      - Gửi đường dẫn ngoài ứng dụng ngân hàng chính thức
+    psych_tactics: [authority, urgency, financial]
+    counter_question: "Tôi sẽ tự cập nhật trên ứng dụng ngân hàng hoặc ra trực tiếp quầy giao dịch."
+    elderly_advice: "Ngân hàng chỉ hỗ trợ sinh trắc học trên app chính thức hoặc tại quầy, không bao giờ gửi link ngoài hay hỏi mã OTP."
+    keywords: [sinh trac hoc, cccd gan chip, cap nhat sinh trac, nhan vien ngan hang, khoa tai khoan, 10 trieu, otp, quet khuon mat]
+
+  - id: VN-SCAM-11
+    title: Giả nhà mạng dọa khóa SIM sau 2 giờ nếu không chuẩn hóa thuê bao
+    category: Giả danh nhà mạng viễn thông
+    severity: BLOCK
+    summary: Cuộc gọi tự động hoặc giả nhân viên Viettel/VNPT/MobiFone dọa cắt liên lạc trong 2 giờ, dụ bấm phím gặp "cán bộ" hoặc nhắn tin chuyển tiếp cuộc gọi (cú pháp *21*, **21*) nhằm chiếm mã OTP ngân hàng.
+    indicators:
+      - Dọa khóa SIM 1 chiều, 2 chiều sau 2 giờ
+      - Hướng dẫn bấm cú pháp chuyển hướng cuộc gọi (*21*, **21*) hoặc nhắn tin lạ
+      - Nối máy sang đối tượng tự xưng Công an
+    psych_tactics: [authority, fear, urgency]
+    counter_question: "Tôi sẽ tự gọi tổng đài chính thức của nhà mạng để kiểm tra số thuê bao."
+    elderly_advice: "Tuyệt đối không bấm các cú pháp lạ như *21* hay gửi mã OTP theo hướng dẫn qua điện thoại."
+    keywords: [khoa sim, chuan hoa thue bao, cat lien lac, viettel, vinaphone, mobifone, sau 2 gio, chuyen huong cuoc goi, "*21*"]
+
+  - id: VN-SCAM-12
+    title: Giả nhân viên Điện lực / Cấp nước dọa cắt điện nước trong ngày
+    category: Giả danh dịch vụ công ích
+    severity: BLOCK
+    summary: Gọi điện báo chưa thanh toán tiền điện/nước tháng này và dọa cắt điện sau 2 giờ, yêu cầu kết bạn Zalo gửi ảnh hóa đơn giả và chuyển khoản vào số tài khoản cá nhân hoặc cài app giả EVN.
+    indicators:
+      - Dọa cắt điện, cắt nước khẩn cấp trong vòng 2 giờ
+      - Yêu cầu kết bạn Zalo và chuyển tiền vào tài khoản mang tên cá nhân
+      - Gửi link cài ứng dụng CSKH Điện lực đuôi .apk
+    psych_tactics: [authority, fear, urgency, financial]
+    counter_question: "Tôi sẽ tự kiểm tra mã khách hàng trên ứng dụng EVN hoặc ví MoMo."
+    elderly_advice: "Tiền điện nước chỉ thanh toán qua ví điện tử hoặc app ngân hàng theo mã khách hàng, không bao giờ chuyển vào tài khoản cá nhân."
+    keywords: [tien dien, tien nuoc, cat dien, evn, dien luc, hoa don dien, ket ban zalo, tai khoan ca nhan]
+
+  - id: VN-SCAM-13
+    title: Hack tài khoản Zalo / Facebook người thân nhắn tin mượn tiền gấp
+    category: Chiếm đoạt mạng xã hội mượn tiền
+    severity: BLOCK
+    summary: Kẻ gian chiếm quyền tài khoản Zalo/Facebook của người quen, nhắn tin hỏi mượn tiền chuyển gấp vào một tài khoản ngân hàng lạ với lý do đang bận họp hoặc máy hỏng không nghe điện thoại được.
+    indicators:
+      - Nhắn tin mượn tiền đột ngột, giọng điệu khác thường ngày
+      - Từ chối nghe cuộc gọi video hoặc gọi thoại xác nhận
+      - Gửi số tài khoản nhận tiền mang tên người khác
+    psych_tactics: [urgency, financial]
+    counter_question: "Gọi điện thoại trực tiếp bằng số di động hoặc gọi video nhìn rõ mặt tối thiểu 10 giây trước khi chuyển."
+    elderly_advice: "Người thân nhắn Zalo mượn tiền phải gọi điện thoại thường kiểm tra lại giọng nói và hỏi chuyện riêng trong gia đình trước khi chuyển."
+    keywords: [muon tien, vay gap, chuyen giup, stk nay, dang ban, zalo bi hack, facebook bi hack, nho chuyen khoan]
+
+  - id: VN-SCAM-14
+    title: Nhóm VIP đầu tư chứng khoán / tiền ảo / sàn quốc tế cam kết lãi khủng
+    category: Lừa đảo đầu tư tài chính
+    severity: LOCKDOWN
+    summary: Dụ nạn nhân vào nhóm Zalo/Telegram có "thầy/chuyên gia" đọc lệnh đầu tư chứng khoán phái sinh, vàng, crypto trên app sàn giả. Hiển thị lợi nhuận ảo rất lớn nhưng bắt đóng thuế/phí mở băng mới cho rút tiền.
+    indicators:
+      - Cam kết lợi nhuận cao bất thường 20-50% mỗi tháng, không rủi ro
+      - Cài ứng dụng sàn đầu tư ngoài kho ứng dụng chính thức
+      - Đòi nộp thêm tiền đóng thuế, phí xác minh để được rút lãi
+    psych_tactics: [greed, authority, financial]
+    counter_question: "Tại sao phải nộp thêm tiền mới rút được tiền của chính mình? Đây là dấu hiệu sàn giả."
+    elderly_advice: "Không có kênh đầu tư hợp pháp nào cam kết lãi cao chắc chắn và bắt nạp thêm tiền phí mới cho rút vốn."
+    keywords: [dau tu, chung khoan, san quoc te, crypto, tien ao, nhom vip, chuyen gia, lai suat cao, dong thue rut tien, nap von]
+
+  - id: VN-SCAM-15
+    title: Cho vay online lãi suất 0% đòi chuyển phí giải ngân / phí bảo hiểm trước
+    category: Lừa đảo tín dụng đen & vay giả
+    severity: BLOCK
+    summary: Quảng cáo vay nhanh không cần thế chấp, sau đó báo hồ sơ đã duyệt nhưng nạn nhân nhập sai số tài khoản nên phải chuyển tiền "chứng minh khả năng trả nợ" hoặc "phí mở khóa giải ngân".
+    indicators:
+      - Vay tiền online không thẩm định, giải ngân trong 5 phút
+      - Báo sai thông tin tài khoản, yêu cầu chuyển tiền trước để sửa lỗi hợp đồng
+      - Yêu cầu đóng phí bảo hiểm khoản vay vào tài khoản cá nhân
+    psych_tactics: [greed, fear, urgency, financial]
+    counter_question: "Ngân hàng hợp pháp không bao giờ bắt người đi vay phải chuyển tiền trước mới được giải ngân."
+    elderly_advice: "Tuyệt đối không chuyển bất kỳ khoản phí giải ngân hay tiền chứng minh số dư nào cho ứng dụng vay tiền online."
+    keywords: [vay tien, giai ngan, lai suat 0, phi bao hiem, sai so tai khoan, chung minh thu nhap, ho so vay]
+
+  - id: VN-SCAM-16
+    title: Giả Giáo viên / Bác sĩ báo con bị tai nạn ở trường cần chuyển viện phí
+    category: Giả mạo trường học / bệnh viện
+    severity: LOCKDOWN
+    summary: Kẻ gian nắm thông tin tên con và tên trường học, gọi cho phụ huynh báo con bị té ngã chấn thương sọ não đang cấp cứu, ép chuyển ngay vài chục triệu tiền tạm ứng phẫu thuật vào tài khoản cá nhân.
+    indicators:
+      - Gọi báo con ngất xỉu, tai nạn ở trường đang đưa vào bệnh viện cấp cứu
+      - Biết chính xác tên con và tên trường để tạo hoảng loạn
+      - Giục chuyển tiền ngay lập tức vào số tài khoản cá nhân
+    psych_tactics: [fear, urgency, authority, financial]
+    counter_question: "Cúp máy và gọi ngay cho giáo viên chủ nhiệm hoặc số điện thoại văn phòng nhà trường để kiểm chứng."
+    elderly_advice: "Bệnh viện luôn ưu tiên cứu người trước, không bao giờ bắt phụ huynh chuyển tiền vào tài khoản cá nhân qua điện thoại mới mổ."
+    keywords: [giao vien, nha truong, con bi nga, chan thuong, benh vien, tam ung vien phi, phau thuat gap, cap cuu]
+
+  - id: VN-SCAM-17
+    title: Lừa nâng hạn mức / rút tiền thẻ tín dụng lấy ảnh thẻ và mã CVV + OTP
+    category: Chiếm đoạt thẻ tín dụng
+    severity: LOCKDOWN
+    summary: Tự xưng nhân viên ngân hàng mời nâng hạn mức thẻ tín dụng miễn phí hoặc đổi điểm lấy tiền mặt, yêu cầu gửi ảnh mặt trước/mặt sau thẻ (lộ 3 số CVV) và đọc mã OTP giao dịch.
+    indicators:
+      - Mời nâng hạn mức thẻ tín dụng, miễn phí thường niên, hoàn tiền thẻ
+      - Yêu cầu chụp 2 mặt thẻ tín dụng hoặc đọc 3 số bảo mật CVV/CVC
+      - Hỏi mã OTP gửi về tin nhắn điện thoại
+    psych_tactics: [greed, authority, financial]
+    counter_question: "Tôi không cung cấp số thẻ, mã CVV hay OTP cho bất kỳ ai qua điện thoại."
+    elderly_advice: "Không bao giờ chụp mặt sau thẻ ngân hàng (3 số CVV) và không bao giờ đọc mã OTP cho nhân viên tự xưng."
+    keywords: [the tin dung, han muc the, cvv, cvc, chup 2 mat the, mien phi thuong nien, rut tien the, otp]
+
+  - id: VN-SCAM-18
+    title: Lừa đảo "hỗ trợ lấy lại tiền bị lừa" (Giả Luật sư / Cục An ninh mạng)
+    category: Lừa đảo chồng lừa đảo (Recovery Scam)
+    severity: LOCKDOWN
+    summary: Nhắm vào người từng bị lừa, quảng cáo Facebook giả mạo Cục An ninh mạng A05 hoặc văn phòng luật sư cam kết thu hồi 100% tiền treo, sau đó dụ nạp thêm "phí xác minh hệ thống" để chiếm đoạt lần hai.
+    indicators:
+      - Quảng cáo thu hồi tiền treo, hỗ trợ lấy lại tiền bị lừa đảo qua mạng
+      - Gửi giấy chứng nhận giả của Cục An ninh mạng hoặc văn phòng luật sư
+      - Yêu cầu nộp phí kích hoạt hoặc chuyển tiền đối ứng để rút tiền về
+    psych_tactics: [authority, greed, fear, financial]
+    counter_question: "Cơ quan Công an chỉ tiếp nhận trình báo trực tiếp tại trụ sở, không thu phí lấy lại tiền qua Facebook/Zalo."
+    elderly_advice: "Mọi dịch vụ trên mạng hứa hẹn lấy lại tiền đã bị lừa và đòi nộp phí trước đều là lừa đảo tiếp lần hai."
+    keywords: [lay lai tien, thu hoi von, tien treo, luat su, cuc an ninh mang, a05, ho tro nan nhan, phi thu hoi]
+
+  - id: VN-SCAM-19
+    title: Dụ chia sẻ màn hình hoặc cài TeamViewer / UltraViewer điều khiển máy
+    category: Chiếm quyền điều khiển từ xa
+    severity: LOCKDOWN
+    summary: Kẻ gian viện cớ hướng dẫn thao tác ngân hàng, nhận tiền hoàn hoặc sửa lỗi tài khoản, yêu cầu nạn nhân chia sẻ màn hình Zalo/Zoom hoặc cài ứng dụng điều khiển từ xa để nhìn trộm mật khẩu và mã OTP.
+    indicators:
+      - Yêu cầu bấm nút chia sẻ màn hình trên Zalo, Messenger, Zoom
+      - Hướng dẫn cài ứng dụng điều khiển từ xa (AnyDesk, TeamViewer)
+      - Trong lúc chia sẻ màn hình yêu cầu mở app ngân hàng hoặc ví MoMo
+    psych_tactics: [authority, financial]
+    counter_question: "Tuyệt đối không mở ứng dụng ngân hàng hay MoMo khi đang chia sẻ màn hình với người lạ."
+    elderly_advice: "Tắt ngay chế độ chia sẻ màn hình. Người lạ nhìn thấy màn hình là thấy hết mã OTP và mật khẩu của cô chú."
+    keywords: [chia se man hinh, share screen, anydesk, teamviewer, dieu khien tu xa, bat chia se, zalo video]
+
+  - id: VN-SCAM-20
+    title: Giả cơ quan Thuế / Bảo hiểm xã hội dụ cài app cập nhật hoàn thuế
+    category: Giả danh Thuế / BHXH
+    severity: LOCKDOWN
+    summary: Gọi điện hoặc gửi công văn giả yêu cầu chủ hộ kinh doanh hoặc người lao động cài đặt ứng dụng Tổng cục Thuế / VssID giả mạo qua đường dẫn lạ để cập nhật thông tin hoàn thuế hoặc lĩnh trợ cấp.
+    indicators:
+      - Gửi công văn, giấy mời qua Zalo có con dấu đỏ nhưng sai lỗi chính tả
+      - Đường dẫn cài ứng dụng không phải etaxmobile hay vssid trên kho chính thức
+      - Thúc ép làm ngay trong ngày để tránh bị phạt hành chính
+    psych_tactics: [authority, fear, urgency]
+    counter_question: "Tôi sẽ trực tiếp lên Chi cục Thuế hoặc cơ quan BHXH quận/huyện để làm việc."
+    elderly_advice: "Cơ quan Thuế và Bảo hiểm xã hội không bao giờ gửi link lạ qua Zalo bắt cài ứng dụng ngoài kho."
+    keywords: [co quan thue, hoan thue, tong cuc thue, bao hiem xa hoi, bhxh, vssid, etax, giay moi zalo, phat hanh chinh]
+
+  - id: VN-SCAM-21
+    title: Giả thông báo phạt nguội giao thông đòi nộp phạt qua link lạ
+    category: Giả danh Cảnh sát giao thông
+    severity: BLOCK
+    summary: Gửi tin nhắn SMS/Zalo hoặc gọi điện thông báo xe bị phạt nguội vi phạm giao thông, yêu cầu bấm vào đường dẫn lạ để xem hình ảnh vi phạm và đóng tiền phạt gấp nếu không sẽ bị tước bằng lái.
+    indicators:
+      - Thông báo phạt nguội kèm đường dẫn không thuộc csgt.vn hoặc dichvucong.gov.vn
+      - Yêu cầu cung cấp số CCCD, tài khoản ngân hàng để tra cứu biên bản
+      - Đe dọa khóa bằng lái hoặc cưỡng chế trong 24 giờ
+    psych_tactics: [authority, fear, urgency]
+    counter_question: "Tôi sẽ tự tra cứu biển số trên trang chính thức csgt.vn hoặc ứng dụng VNeTraffic."
+    elderly_advice: "Không bấm đường dẫn lạ xem ảnh phạt nguội và không chuyển tiền nộp phạt vào tài khoản cá nhân."
+    keywords: [phat nguoi, canh sat giao thong, csgt, vi pham giao thong, tuoc bang lai, bien ban phat, nop phat online]
+
+  - id: VN-SCAM-22
+    title: Lừa đảo tình cảm gửi quà nước ngoài / nộp phí hải quan
+    category: Lừa đảo tình cảm & phí hải quan
+    severity: BLOCK
+    summary: Làm quen qua mạng xã hội xưng Việt kiều, kỹ sư hoặc quân nhân nước ngoài gửi thùng quà giá trị lớn về Việt Nam, sau đó có người giả nhân viên hải quan gọi đòi chuyển hàng chục triệu phí thông quan.
+    indicators:
+      - Người mới quen qua mạng hứa gửi quà ngoại tệ, trang sức giá trị lớn
+      - Giả nhân viên hải quan / sân bay gọi báo giữ kiện hàng
+      - Yêu cầu chuyển tiền phí thông quan, phí chống rửa tiền vào STK cá nhân
+    psych_tactics: [greed, fear, financial]
+    counter_question: "Hải quan nhà nước không bao giờ gọi điện yêu cầu chuyển phí thông quan vào tài khoản ngân hàng cá nhân."
+    elderly_advice: "Cô chú cảnh giác với quà gửi từ người quen qua mạng. Tuyệt đối không chuyển tiền nộp phí hải quan vào tài khoản cá nhân."
+    keywords: [qua nuoc ngoai, phi hai quan, thong quan, kien hang, san bay, viet kieu, gui qua, phi van chuyen]

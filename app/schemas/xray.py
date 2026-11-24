@@ -26,4 +26,5 @@ class XRayAnalysisResponse(BaseModel):
     recommended_actions: List[str] = Field(default_factory=list)
     findings: List[AgentFinding] = Field(default_factory=list)
     forensics: Optional[Dict[str, Any]] = None
+    matched_patterns: List[Dict[str, Any]] = Field(default_factory=list)
     engine: str = "heuristic-fallback"

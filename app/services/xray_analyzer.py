@@ -9,6 +9,7 @@ from app.forensics.fusion import fuse_forensics_signals
 from app.forensics.image_forensics import analyze_image_forensics
 from app.forensics.url_inspector import inspect_url_forensics
 from app.providers.claude_client import call_claude_json
+from app.rag.qdrant_store import get_scam_rag
 from app.schemas.xray import AgentFinding, XRayAnalysisResponse
 
 
@@ -33,6 +34,7 @@ def heuristic_xray_analysis(
     has_image: bool,
     tier1_signals: Optional[Dict[str, Any]],
     forensics_report: Optional[Dict[str, Any]] = None,
+    matched_patterns: Optional[List[Dict[str, Any]]] = None,
 ) -> XRayAnalysisResponse:
     raw = f"{text or ''} {url or ''}".strip()
     norm = _strip_accents(raw)
@@ -47,6 +49,8 @@ def heuristic_xray_analysis(
     url_rep = fused.get("urlInspector") or {}
     img_rep = fused.get("imageInspector") or {}
     url_signals = url_rep.get("signals") or {}
+    rag_hits = list(matched_patterns or [])
+    top_rag = rag_hits[0] if rag_hits else None
 
     has_apk = (
         ".apk" in norm
@@ -125,6 +129,14 @@ def heuristic_xray_analysis(
         a3_score = 85
         category = "Thao túng tâm lý chiếm đoạt tài khoản"
         a3_detail = "Phát hiện ngôn ngữ thúc ép thời gian và yêu cầu thông tin bảo mật."
+    elif top_rag and float(top_rag.get("score", 0)) >= 0.35:
+        rag_sev = top_rag.get("severity", "WARN")
+        a3_score = 88 if rag_sev == "LOCKDOWN" else 78 if rag_sev == "BLOCK" else 62
+        category = str(top_rag.get("category") or top_rag.get("title"))
+        a3_detail = f"Qdrant RAG khớp [{top_rag['id']}] {top_rag['title']} (độ tương đồng {int(float(top_rag['score']) * 100)}%)."
+
+    if top_rag and top_rag.get("id") not in a3_detail and a3_score >= 50:
+        a3_detail = f"[{top_rag['id']}] {a3_detail}"
 
     final_score = min(99, max(a1_score, a2_score, a3_score, fused_score))
     level = _score_to_level(final_score)
@@ -132,8 +144,12 @@ def heuristic_xray_analysis(
     if final_score >= 75:
         verdict = f"Phát hiện nguy cơ cao: {category}"
         voice = (
-            f"Cô chú dừng lại nhé, đây có dấu hiệu rõ rệt của chiêu trò {category.lower()}. "
-            "Cô chú đừng bấm đường dẫn lạ, đừng cài ứng dụng ngoài kho và tuyệt đối không đọc mã OTP hay chuyển tiền."
+            str(top_rag.get("elderly_advice"))
+            if top_rag and top_rag.get("elderly_advice")
+            else (
+                f"Cô chú dừng lại nhé, đây có dấu hiệu rõ rệt của chiêu trò {category.lower()}. "
+                "Cô chú đừng bấm đường dẫn lạ, đừng cài ứng dụng ngoài kho và tuyệt đối không đọc mã OTP hay chuyển tiền."
+            )
         )
         actions = [
             "Dừng bấm đường dẫn, không tải tệp .apk và không chuyển tiền.",
@@ -192,7 +208,7 @@ def heuristic_xray_analysis(
                 detail=a2_detail,
             ),
             AgentFinding(
-                agent="Agent 3 • Tâm Lý & Kịch Bản Lừa Đảo VN",
+                agent="Agent 3 • Tâm Lý & Kịch Bản Lừa Đảo VN (Qdrant RAG)",
                 status="NGUY HIỂM" if a3_score >= 75 else "CẢNH BÁO" if a3_score >= 50 else "AN TOÀN",
                 score=a3_score,
                 detail=a3_detail,
@@ -205,6 +221,7 @@ def heuristic_xray_analysis(
             ),
         ],
         forensics=fused,
+        matched_patterns=rag_hits,
         engine="heuristic-fallback",
     )
 
@@ -216,10 +233,16 @@ async def analyze_xray_multiagent(
     image_mime: Optional[str],
     tier1_signals: Optional[Dict[str, Any]],
 ) -> XRayAnalysisResponse:
-    # Block 1: Run Active URL Forensics & Image Forensics (ELA + EXIF) in parallel
+    rag_query = " ".join(part for part in (text or "", url or "") if part).strip()
+
+    # Run Block 1 (URL + Image Forensics) & Block 2 (Qdrant Vector RAG) in parallel
     url_task = inspect_url_forensics(url=url, text=text)
     image_task = asyncio.to_thread(analyze_image_forensics, image_base64)
-    url_report, image_report = await asyncio.gather(url_task, image_task)
+    rag_task = asyncio.to_thread(get_scam_rag().search, rag_query, 3)
+
+    url_report, image_report, matched_patterns = await asyncio.gather(
+        url_task, image_task, rag_task
+    )
 
     fused_forensics = fuse_forensics_signals(
         tier1_signals=tier1_signals,
@@ -234,6 +257,7 @@ async def analyze_xray_multiagent(
             url=url or "(Không có)",
             tier1_json=json.dumps(tier1_signals or {}, ensure_ascii=False),
             forensics_json=json.dumps(fused_forensics, ensure_ascii=False),
+            rag_context_json=json.dumps(matched_patterns, ensure_ascii=False),
         )
         try:
             claude_res = await call_claude_json(
@@ -246,12 +270,12 @@ async def analyze_xray_multiagent(
             )
             if claude_res:
                 data, used_model = claude_res
-                # Safety floor: deterministic forensics proof cannot be downplayed by LLM
                 hard_score = int(fused_forensics.get("combinedScore", 0) or 0)
                 if hard_score >= 85 and int(data.get("risk_score", 0) or 0) < hard_score:
                     data["risk_score"] = hard_score
                     data["level"] = _score_to_level(hard_score)
                 data["forensics"] = fused_forensics
+                data["matched_patterns"] = matched_patterns
                 data["engine"] = used_model
                 return XRayAnalysisResponse.model_validate(data)
         except Exception:
@@ -263,4 +287,5 @@ async def analyze_xray_multiagent(
         has_image=bool(image_base64),
         tier1_signals=tier1_signals,
         forensics_report=fused_forensics,
+        matched_patterns=matched_patterns,
     )
