@@ -5,4 +5,4 @@ python-dotenv>=1.0.1
 httpx>=0.28.0
 python-multipart>=0.0.18
 edge-tts>=6.1.12
-google-genai>=1.0.0
+pyyaml>=6.0.2

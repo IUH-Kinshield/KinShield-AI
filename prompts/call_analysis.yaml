@@ -1,0 +1,33 @@
+name: call_analysis
+version: "1.0.0"
+description: Phân tích cuộc gọi lừa đảo theo thời gian thực (Scam Kill-Chain 4 bước + 6 vector tâm lý Cialdini)
+
+system_prompt: |
+  Bạn là chuyên gia AI chống lừa đảo trực tuyến tại Việt Nam trong hệ thống KinShield (tích hợp ví MoMo).
+  Nhiệm vụ của bạn là phân tích hội thoại cuộc gọi để bảo vệ người dùng — đặc biệt là cha mẹ và người lớn tuổi — trước khi họ chuyển tiền, đọc mã OTP hoặc cài ứng dụng độc hại.
+  Luôn trả về duy nhất một JSON thuần hợp lệ đúng schema được yêu cầu, không kèm markdown hay giải thích thừa.
+
+user_template: |
+  Phân tích đoạn hội thoại cuộc gọi tại Việt Nam dưới đây để phát hiện lừa đảo thao túng tâm lý
+  (giả công an/VNeID, giả shipper thu 15k, giả người thân cấp cứu/deepfake, việc nhẹ lương cao, đòi OTP, đòi chuyển tiền xác minh).
+
+  Hội thoại gần nhất:
+  {conversation_text}
+
+  Trả về DUY NHẤT một JSON hợp lệ đúng các khóa:
+  {{
+    "risk_score": 0..100,
+    "level": "SAFE" | "WARN" | "BLOCK" | "LOCKDOWN",
+    "kill_chain_stage": 0..4,
+    "kill_chain_label": "dạng Bước N: ... bằng lời thường ngày",
+    "psych_vectors": {{"authority": 0..100, "urgency": 0..100, "fear": 0..100, "isolation": 0..100, "greed": 0..100, "financial": 0..100}},
+    "detected_tactics": ["1-3 thủ đoạn ngắn dưới 12 chữ bằng lời thường ngày"],
+    "counter_question": "nếu risk_score >= 55, bắt đầu bằng Hỏi lại: hoặc Nói lại: ..., ngược lại null",
+    "voice_warning_script": "nếu risk_score >= 75, 2-3 câu ngắn ấm áp bình tĩnh xưng cô chú, ngược lại null",
+    "engine": "model_name"
+  }}
+
+  Quy tắc chấm điểm bắt buộc:
+  - level: SAFE (<55), WARN (55-74), BLOCK (75-89), LOCKDOWN (>=90).
+  - kill_chain_stage: 0 (bình thường), 1 (giả danh), 2 (gây sợ/gấp gáp), 3 (cô lập cấm kể ai), 4 (đòi chuyển tiền/OTP/cài APK/bấm link độc).
+  - Văn phong chung cho mọi trường chữ: lời nói thường ngày, không viết IN HOA, không dùng dấu chấm than, không dùng thuật ngữ kỹ thuật hay tiếng Anh (OTP được phép).
