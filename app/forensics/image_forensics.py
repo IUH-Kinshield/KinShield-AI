@@ -1,3 +1,16 @@
+"""
+===============================================================================
+LỚP 1 — IMAGE FORENSICS (Soi ảnh Bill chuyển khoản giả < 50ms, không cần GPU)
+===============================================================================
+Học ý tưởng chuẩn từ Sherloq & AWS Document Tampering, tự viết mới 100% bằng
+Pillow + NumPy + ExifRead (giấy phép thoáng):
+  1. Quét EXIF / XMP / Header tìm chữ ký phần mềm sửa ảnh (Photoshop, Canva, PicsArt...).
+  2. Kiểm tra ảnh thu nhỏ EXIF Thumbnail có lệch tỷ lệ khung hình so với ảnh chính không.
+  3. Chạy ELA (Error Level Analysis): nén lại ảnh JPEG chất lượng Q90 trong RAM rồi đo
+     chênh lệch pixel — vùng bị ghép/sửa số tiền sẽ có sai số cao đột biến (spikeRatio).
+===============================================================================
+"""
+
 import base64
 import io
 import math
@@ -36,6 +49,7 @@ from app.forensics.constants import (
 
 
 def _decode_image_bytes(image_base64: str) -> bytes:
+    """Tách phần header `data:image/...;base64,` (nếu có) và giải mã ra bytes."""
     cleaned = image_base64.strip()
     if "," in cleaned and cleaned.lower().startswith("data:image"):
         cleaned = cleaned.split(",", 1)[1]
@@ -43,9 +57,15 @@ def _decode_image_bytes(image_base64: str) -> bytes:
 
 
 def _compute_ela_metrics(rgb: Image.Image, quality: int = ELA_JPEG_QUALITY) -> Dict[str, float]:
+    """
+    Tính chỉ số ELA (Error Level Analysis) hoàn toàn trong RAM:
+      - Nén lại ảnh ở chất lượng JPEG Q90 và so hiệu pixel với ảnh gốc.
+      - Chia lưới 8x8 để phát hiện ô cục bộ bị sửa (ví dụ ô chứa số tiền trên bill).
+    """
     work = rgb.copy()
     work.thumbnail((ELA_MAX_DIMENSION, ELA_MAX_DIMENSION))
 
+    # Nén lại JPEG Q90 trong bộ nhớ và lấy ảnh hiệu pixel
     buf = io.BytesIO()
     work.save(buf, format="JPEG", quality=quality)
     buf.seek(0)
@@ -58,8 +78,10 @@ def _compute_ela_metrics(rgb: Image.Image, quality: int = ELA_JPEG_QUALITY) -> D
         median_err = float(np.median(per_pixel))
         p99_err = float(np.percentile(per_pixel, 99))
         max_diff = float(np.max(per_pixel))
+        # Tỷ lệ đỉnh 99% so với trung vị — ảnh sửa số tiền thường vọt lên > 8x..25x
         spike_ratio = round(p99_err / (median_err + 0.5), 2)
 
+        # Soi từng ô lưới 8x8 để bắt vùng cắt ghép cục bộ
         h, w = per_pixel.shape
         bh, bw = max(1, h // 8), max(1, w // 8)
         block_means: List[float] = []
@@ -70,6 +92,7 @@ def _compute_ela_metrics(rgb: Image.Image, quality: int = ELA_JPEG_QUALITY) -> D
         block_max = max(block_means) if block_means else p99_err
         block_ratio = round(block_max / (block_med + 0.5), 2)
     else:
+        # Dự phòng thuần Python nếu môi trường không cài NumPy
         gray = diff_img.convert("L")
         hist = gray.histogram()
         total = sum(hist) or 1
@@ -99,10 +122,12 @@ def _compute_ela_metrics(rgb: Image.Image, quality: int = ELA_JPEG_QUALITY) -> D
 
 
 def _check_exif_and_metadata(raw_bytes: bytes, img: Image.Image) -> Dict[str, Any]:
+    """Quét EXIF, PNG info, header XMP tìm tên phần mềm chỉnh sửa và kiểm tra lệch thumbnail."""
     meta_blobs: List[str] = []
     has_exif = False
     thumbnail_mismatch = False
 
+    # 1) Đọc EXIF trực tiếp bằng Pillow
     try:
         exif = img.getexif()
         if exif and len(exif) > 0:
@@ -112,15 +137,18 @@ def _check_exif_and_metadata(raw_bytes: bytes, img: Image.Image) -> Dict[str, An
     except Exception:
         pass
 
+    # 2) Đọc chunk text / ICC / XMP trong `img.info`
     for k, v in (img.info or {}).items():
         if isinstance(v, bytes):
             meta_blobs.append(f"{k}:{v[:2000].decode('latin1', errors='ignore')}".lower())
         elif isinstance(v, (str, int, float)):
             meta_blobs.append(f"{k}:{v}".lower())
 
+    # 3) Quét trực tiếp phần đầu file nhị phân (bắt được chữ ký XMP dù EXIF bị ẩn)
     header_text = raw_bytes[:ELA_HEADER_SCAN_BYTES].decode("latin1", errors="ignore").lower()
     meta_blobs.append(header_text)
 
+    # 4) Dùng exifread kiểm tra sâu hơn + đối chiếu tỷ lệ ảnh thu nhỏ EXIF Thumbnail
     if exifread is not None:
         try:
             tags = exifread.process_file(io.BytesIO(raw_bytes), details=True)
@@ -155,6 +183,7 @@ def _check_exif_and_metadata(raw_bytes: bytes, img: Image.Image) -> Dict[str, An
 
 
 def analyze_image_forensics(image_base64: Optional[str]) -> Dict[str, Any]:
+    """Hàm chính soi ảnh của Lớp 1: trả về điểm rủi ro (0-95), chỉ số ELA và cờ bằng chứng."""
     if not image_base64 or not image_base64.strip():
         return {
             "checked": False,
@@ -176,6 +205,7 @@ def analyze_image_forensics(image_base64: Optional[str]) -> Dict[str, Any]:
     flags: List[str] = []
     score = 0
 
+    # Bước 1: Kiểm tra dấu vết phần mềm sửa ảnh & lệch thumbnail EXIF
     meta = _check_exif_and_metadata(raw_bytes, img)
     if meta["matchedEditors"]:
         score += IMAGE_SCORE_EDITOR_META
@@ -187,6 +217,7 @@ def analyze_image_forensics(image_base64: Optional[str]) -> Dict[str, Any]:
         score += IMAGE_SCORE_THUMBNAIL_MISMATCH
         flags.append("Ảnh thu nhỏ EXIF không khớp tỷ lệ với ảnh chính — dấu hiệu ảnh đã bị cắt sửa")
 
+    # Bước 2: Chạy ELA đo vùng sai lệch nén bất thường (nghi vấn sửa số tiền bill)
     rgb = img.convert("RGB")
     ela = _compute_ela_metrics(rgb)
 

@@ -1,3 +1,19 @@
+"""
+===============================================================================
+LỚP 1 — ZERO-DAY X-RAY ANALYZER (Soi Link · Ảnh Bill · VietQR · Tin nhắn)
+===============================================================================
+Luồng xử lý chính (hàm `analyze_xray_multiagent`):
+  1. Chạy SONG SONG 3 bộ máy không tốn token LLM (`asyncio.gather`):
+     - URL Inspector   : Chặn SSRF, bóc tối đa 5 hop redirect, soi HTML OTP/.apk
+     - Image Forensics : Quét dấu vết Photoshop/Canva (EXIF) + soi vùng sửa ELA (<50ms)
+     - Qdrant RAG      : Tra Top-3 kịch bản khớp trong 22 thủ đoạn lừa đảo VN
+  2. Hợp nhất bằng chứng cứng (`fuse_forensics_signals`: Max + điểm cộng hưởng).
+  3. Gửi bằng chứng + ảnh sang Claude Vision (nếu đã cấu hình API key).
+     - Áp dụng KHÓA SÀN AN TOÀN: nếu bằng chứng pháp y >= 85đ, LLM KHÔNG được hạ điểm.
+  4. Nếu mất mạng / chưa có key Claude → hạ cánh mượt sang `heuristic_xray_analysis`.
+===============================================================================
+"""
+
 import asyncio
 import json
 import unicodedata
@@ -14,18 +30,20 @@ from app.schemas.xray import AgentFinding, XRayAnalysisResponse
 
 
 def _strip_accents(text: str) -> str:
+    """Bỏ dấu tiếng Việt và chuyển chữ thường để so khớp từ khóa ổn định."""
     nfkd = unicodedata.normalize("NFKD", text.lower())
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).replace("đ", "d")
 
 
 def _score_to_level(score: int) -> str:
+    """Quy đổi điểm rủi ro (0-99) sang 4 mức hành động của hệ thống."""
     if score >= 90:
-        return "LOCKDOWN"
+        return "LOCKDOWN"  # Nguy hiểm cực cao → tự khóa Lớp 3 & báo Máy Con
     if score >= 75:
-        return "BLOCK"
+        return "BLOCK"     # Chặn ngay + đọc cảnh báo giọng Việt
     if score >= 50:
-        return "WARN"
-    return "SAFE"
+        return "WARN"      # Cảnh báo kiểm tra kỹ trước khi giao dịch
+    return "SAFE"          # An toàn
 
 
 def heuristic_xray_analysis(
@@ -36,6 +54,10 @@ def heuristic_xray_analysis(
     forensics_report: Optional[Dict[str, Any]] = None,
     matched_patterns: Optional[List[Dict[str, Any]]] = None,
 ) -> XRayAnalysisResponse:
+    """
+    Bộ chấm điểm dự phòng offline (không cần gọi Claude).
+    Vẫn tận dụng đầy đủ kết quả từ URL Inspector, Image Forensics (ELA/EXIF) và Qdrant RAG.
+    """
     raw = f"{text or ''} {url or ''}".strip()
     norm = _strip_accents(raw)
     t1 = tier1_signals or {}
@@ -43,6 +65,7 @@ def heuristic_xray_analysis(
     t1_flags: List[str] = list(t1.get("flags", []) or [])
     vietqr = t1.get("vietQr")
 
+    # Lấy báo cáo đã hợp nhất từ 3 bộ máy (Lọc nhanh Core + URL + Ảnh)
     fused = forensics_report or fuse_forensics_signals(t1, None, None)
     fused_score = int(fused.get("combinedScore", t1_score) or 0)
     fused_flags: List[str] = list(fused.get("flags", []) or t1_flags)
@@ -52,6 +75,7 @@ def heuristic_xray_analysis(
     rag_hits = list(matched_patterns or [])
     top_rag = rag_hits[0] if rag_hits else None
 
+    # --- Bước 1: Nhận diện các dấu hiệu nguy hiểm cốt lõi ---
     has_apk = (
         ".apk" in norm
         or "dichvucong" in norm
@@ -80,6 +104,8 @@ def heuristic_xray_analysis(
     )
     has_rent_scam = any(k in norm for k in ["coc phong", "giu phong", "coc tro", "ve concert"])
 
+    # --- Bước 2: Chấm điểm theo 4 góc nhìn (tương ứng 4 Agent của Lớp 1) ---
+    # Agent 1: Bắt tệp .apk, đòi OTP/mật khẩu hoặc thông tin giải mã VietQR
     a1_score = 12
     a1_detail = "Đã kiểm tra nội dung — không thấy yêu cầu mã OTP hay tệp cài đặt lạ."
     if has_apk:
@@ -95,6 +121,7 @@ def heuristic_xray_analysis(
             f"STK {vietqr.get('accountNumber', 'Ẩn')}. Cần đối chiếu kỹ tên người nhận."
         )
 
+    # Agent 2: Bằng chứng pháp y cứng từ URL Inspector & Image Forensics (ELA + EXIF)
     a2_score = max(12, fused_score)
     if fused_flags:
         a2_detail = " • ".join(fused_flags[:3])
@@ -106,6 +133,7 @@ def heuristic_xray_analysis(
     else:
         a2_detail = "Chưa ghi nhận tên miền giả mạo hay đường dẫn bất thường."
 
+    # Agent 3: Phân loại kịch bản lừa đảo VN + đối chiếu Qdrant RAG (22 thủ đoạn A05/MoMo)
     a3_score = 10
     category = "Nội dung bình thường"
     a3_detail = "Chưa phát hiện dấu hiệu hối thúc gấp gáp, đe dọa hay cô lập nạn nhân."
@@ -138,6 +166,7 @@ def heuristic_xray_analysis(
     if top_rag and top_rag.get("id") not in a3_detail and a3_score >= 50:
         a3_detail = f"[{top_rag['id']}] {a3_detail}"
 
+    # --- Bước 3: Tổng hợp điểm cuối & sinh lời khuyên tiếng Việt dễ hiểu cho cha mẹ ---
     final_score = min(99, max(a1_score, a2_score, a3_score, fused_score))
     level = _score_to_level(final_score)
 
@@ -233,9 +262,13 @@ async def analyze_xray_multiagent(
     image_mime: Optional[str],
     tier1_signals: Optional[Dict[str, Any]],
 ) -> XRayAnalysisResponse:
+    """
+    Điểm vào chính của Lớp 1 (`POST /ai/xray-analyze`).
+    Chạy song song URL Inspector + Image Forensics + Qdrant RAG trước khi gọi Claude.
+    """
     rag_query = " ".join(part for part in (text or "", url or "") if part).strip()
 
-    # Run Block 1 (URL + Image Forensics) & Block 2 (Qdrant Vector RAG) in parallel
+    # Bước 1: Chạy SONG SONG 3 công cụ pháp y & tra cứu vector (0 token LLM)
     url_task = inspect_url_forensics(url=url, text=text)
     image_task = asyncio.to_thread(analyze_image_forensics, image_base64)
     rag_task = asyncio.to_thread(get_scam_rag().search, rag_query, 3)
@@ -244,12 +277,14 @@ async def analyze_xray_multiagent(
         url_task, image_task, rag_task
     )
 
+    # Bước 2: Hợp nhất điểm bằng chứng cứng (Max + điểm cộng hưởng)
     fused_forensics = fuse_forensics_signals(
         tier1_signals=tier1_signals,
         url_report=url_report,
         image_report=image_report,
     )
 
+    # Bước 3: Gửi toàn bộ bằng chứng sang Claude Vision để phân tích ngữ cảnh & viết lời khuyên
     if get_settings().claude_configured:
         spec = load_prompt("xray_agents")
         prompt = spec.render_user(
@@ -270,6 +305,7 @@ async def analyze_xray_multiagent(
             )
             if claude_res:
                 data, used_model = claude_res
+                # KHÓA SÀN AN TOÀN: bằng chứng pháp y >= 85đ thì LLM không được tự ý hạ điểm
                 hard_score = int(fused_forensics.get("combinedScore", 0) or 0)
                 if hard_score >= 85 and int(data.get("risk_score", 0) or 0) < hard_score:
                     data["risk_score"] = hard_score
@@ -279,8 +315,10 @@ async def analyze_xray_multiagent(
                 data["engine"] = used_model
                 return XRayAnalysisResponse.model_validate(data)
         except Exception:
+            # Nếu Claude timeout / lỗi mạng → tự hạ cánh sang luật dự phòng bên dưới
             pass
 
+    # Bước 4: Fallback offline khi không có Claude API key hoặc Claude lỗi
     return heuristic_xray_analysis(
         text=text,
         url=url,

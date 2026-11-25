@@ -1,3 +1,19 @@
+"""
+===============================================================================
+LỚP 1 — URL INSPECTOR (Chặn SSRF · Bóc Redirect · Soi HTML DOM)
+===============================================================================
+Học ý tưởng từ `urlvet` (SSRF & redirect an toàn) và `PhishIntention` (combo 2 điều kiện
+giả thương hiệu + form lấy mật khẩu/OTP), tự viết mới 100% bằng Python sạch:
+  Bước 1 — SSRF Guard (`is_safe_public_host`): chặn 100% IP nội bộ/loopback/metadata AWS.
+  Bước 2 — Manual Redirect Unroller (`inspect_url_forensics`): tự lần tay tối đa 5 hop
+           (`follow_redirects=False`, không chạy JS), dừng ngay nếu đích là file `.apk`.
+  Bước 3 — Static HTML DOM Scanner (`inspect_html_dom`): dùng BeautifulSoup soi ô nhập
+           mật khẩu/OTP, form gửi ra tên miền ngoài, nút tải `.apk` và thương hiệu VN.
+  Bước 4 — Chống báo nhầm báo chí: nếu chỉ nhắc tên MoMo/ngân hàng mà không có form
+           đăng nhập/OTP hay tệp lạ → hạ trần còn 15 điểm (`URL_NEWS_CAP_SCORE`).
+===============================================================================
+"""
+
 import ipaddress
 import re
 import socket
@@ -38,6 +54,7 @@ from app.forensics.constants import (
     VN_SECOND_LEVEL_ZONES,
 )
 
+# Regex trích xuất URL, tên miền trần và redirect viết bằng HTML/JS nhỏ
 URL_REGEX = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
 BARE_DOMAIN_REGEX = re.compile(r"^[a-z0-9.-]+\.[a-z]{2,}(/.*)?$", re.IGNORECASE)
 META_REFRESH_URL_REGEX = re.compile(r"url\s*=\s*['\"]?([^'\"\s;>]+)", re.IGNORECASE)
@@ -49,11 +66,13 @@ JS_REDIRECT_REGEX = re.compile(
 
 
 def _strip_accents(text: str) -> str:
+    """Bỏ dấu tiếng Việt để so khớp tên thương hiệu và nhãn trường nhập liệu."""
     nfkd = unicodedata.normalize("NFKD", text.lower())
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch)).replace("đ", "d")
 
 
 def _registrable_suffix(host: str) -> str:
+    """Lấy tên miền gốc (hỗ trợ cả đuôi 2 cấp của VN như `.com.vn`, `.gov.vn`)."""
     parts = [p for p in host.lower().strip(".").split(".") if p]
     if len(parts) <= 2:
         return ".".join(parts)
@@ -63,6 +82,7 @@ def _registrable_suffix(host: str) -> str:
 
 
 def is_official_vn_domain(hostname: str) -> bool:
+    """Kiểm tra tên miền có thuộc whitelist chính chủ VN (không bao gồm google/facebook)."""
     host = (hostname or "").lower().strip(".")
     if not host:
         return False
@@ -70,6 +90,7 @@ def is_official_vn_domain(hostname: str) -> bool:
 
 
 def _is_raw_ip(hostname: str) -> bool:
+    """Trả True nếu kẻ gian dùng thẳng địa chỉ IP thay vì tên miền hợp pháp."""
     try:
         ipaddress.ip_address(hostname)
         return True
@@ -78,6 +99,7 @@ def _is_raw_ip(hostname: str) -> bool:
 
 
 def extract_candidate_urls(text: Optional[str] = None, explicit_url: Optional[str] = None) -> List[str]:
+    """Tách tối đa `MAX_CANDIDATE_URLS` đường dẫn từ tin nhắn hoặc ô URL (xử lý cả dạng `m0mo[.]xyz`)."""
     found: List[str] = []
     seen = set()
 
@@ -105,12 +127,17 @@ def is_safe_public_host(
     hostname: str,
     resolver: Optional[Callable[[str], List[str]]] = None,
 ) -> Tuple[bool, Optional[str]]:
+    """
+    SSRF Guard: kiểm tra tên miền & phân giải DNS trước MỖI bước redirect.
+    Chặn tuyệt đối localhost, 127.x, 10.x, 192.168.x, 169.254.169.254, ::1, `.internal`.
+    """
     host = (hostname or "").strip().lower().strip(".")
     if not host:
         return False, "Tên miền rỗng"
     if host in INTERNAL_HOST_EXACT or host.endswith(INTERNAL_HOST_SUFFIXES):
         return False, f"Chặn SSRF: tên miền nội bộ ({host})"
 
+    # Nếu truyền thẳng địa chỉ IP → chỉ cho phép IP public toàn cầu
     try:
         literal_ip = ipaddress.ip_address(host)
         if not literal_ip.is_global:
@@ -119,6 +146,7 @@ def is_safe_public_host(
     except ValueError:
         pass
 
+    # Phân giải DNS để chống tấn công DNS Rebinding trỏ về mạng nội bộ EC2
     try:
         if resolver is not None:
             ips = resolver(host)
@@ -151,6 +179,7 @@ def is_safe_public_host(
 
 
 def extract_client_redirect(html: str, base_url: str) -> Optional[str]:
+    """Phát hiện chuyển hướng ngầm bằng thẻ `<meta http-equiv="refresh">` hoặc đoạn JS ngắn."""
     if not html:
         return None
     soup = BeautifulSoup(html[:40_000], "html.parser")
@@ -162,6 +191,7 @@ def extract_client_redirect(html: str, base_url: str) -> Optional[str]:
             if m:
                 return urljoin(base_url, m.group(1).strip())
 
+    # Chỉ soi script redirect ở trang trung gian nhỏ (<= 8KB) để tránh nhảy nhầm trang thật
     if len(html) <= 8_000:
         for script in soup.find_all("script"):
             js = script.string or ""
@@ -179,10 +209,19 @@ def inspect_html_dom(
     redirect_chain: List[str],
     direct_apk: bool = False,
 ) -> Dict[str, Any]:
+    """
+    Soi tĩnh HTML trang đích (không thực thi JavaScript):
+      - Bỏ qua nhanh nếu đích là tên miền chính chủ VN (0 điểm).
+      - Cộng điểm: tải `.apk`, IP trần, đuôi TLD rủi ro, chuyển hướng >= 2 hop.
+      - Cộng điểm DOM: `<input type="password">`, đòi OTP/PIN/CCCD, form gửi ra ngoài, giả thương hiệu VN.
+      - Hạ trần 15đ cho bài báo/blog chỉ nhắc tên thương hiệu (0% false positive).
+      - Cộng thưởng PhishIntention (+20đ) khi vừa giả thương hiệu vừa có form lấy mật khẩu/OTP.
+    """
     parsed = urlparse(final_url)
     final_host = (parsed.hostname or "").lower()
     flags: List[str] = []
 
+    # Nếu tên miền đích nằm trong whitelist chính chủ VN → kết luận an toàn 0đ
     if is_official_vn_domain(final_host):
         return {
             "finalUrl": final_url,
@@ -209,7 +248,7 @@ def inspect_html_dom(
     raw_ip = _is_raw_ip(final_host)
     risky_tld = any(final_host.endswith(tld) for tld in RISKY_TLDS)
 
-    # Step 2 scoring: Redirect & Final URL
+    # --- Bước 2: Chấm điểm cấu trúc URL đích & chuỗi Redirect ---
     is_direct_apk = direct_apk or parsed.path.lower().endswith(APK_EXTENSION)
     if is_direct_apk:
         score += URL_SCORE_DIRECT_APK
@@ -224,7 +263,7 @@ def inspect_html_dom(
         score += URL_SCORE_MULTI_REDIRECT
         flags.append(f"Chuyển hướng qua {redirect_count} bước trung gian tới {final_host}")
 
-    # Step 3 scoring: Static HTML DOM Inspection
+    # --- Bước 3: Soi tĩnh HTML DOM (mật khẩu, OTP, form gửi ra ngoài, nút .apk, thương hiệu VN) ---
     has_password_input = False
     has_sensitive_prompt = False
     has_apk_link = False
@@ -242,6 +281,7 @@ def inspect_html_dom(
             soup.find("input", attrs={"type": re.compile(r"^password$", re.IGNORECASE)})
         )
 
+        # Kiểm tra `<form action="...">` có đẩy dữ liệu mật khẩu sang tên miền khác không
         base_suffix = _registrable_suffix(final_host)
         for form in soup.find_all("form"):
             action = str(form.get("action") or "").strip()
@@ -251,6 +291,7 @@ def inspect_html_dom(
                 if action_host and _registrable_suffix(action_host) != base_suffix:
                     external_form_actions.append(abs_action)
 
+        # Gom toàn bộ nhãn/placeholder của ô nhập liệu để bắt lời mời nhập OTP, PIN, CCCD
         input_blobs: List[str] = []
         for inp in soup.find_all(["input", "textarea", "label", "button"]):
             for attr in ("name", "id", "placeholder", "aria-label"):
@@ -279,6 +320,7 @@ def inspect_html_dom(
                 matched_sensitive.append(hint)
         has_sensitive_prompt = bool(matched_sensitive)
 
+        # Soi thẻ `<a href="...apk">` ẩn trên trang đích (chiêu giả VNeID)
         for anchor in soup.find_all("a", href=True):
             href = str(anchor["href"]).strip().lower()
             if APK_EXTENSION in href:
@@ -308,7 +350,7 @@ def inspect_html_dom(
                 f"Nội dung tự xưng thương hiệu VN ({', '.join(matched_brands[:2])}) trên tên miền không chính chủ ({final_host})"
             )
 
-    # Anti-false-positive cap for benign news/blog pages merely mentioning a brand
+    # --- Bước 4A: Luật chống báo nhầm báo chí / blog (chỉ nhắc tên thương hiệu → hạ trần 15đ) ---
     only_brand_mention = (
         bool(matched_brands)
         and not is_direct_apk
@@ -326,7 +368,7 @@ def inspect_html_dom(
             f"Trang chỉ nhắc tên thương hiệu ({', '.join(matched_brands[:2])}) nhưng không có biểu mẫu mật khẩu/OTP hay tệp lạ"
         ]
 
-    # PhishIntention 2-condition combo (Brand Impersonation + Credential Harvesting)
+    # --- Bước 4B: Tổ hợp PhishIntention (Giả thương hiệu VN + Thu thập mật khẩu/OTP → +20đ) ---
     if matched_brands and (has_password_input or has_sensitive_prompt or bool(external_form_actions)):
         score += URL_SCORE_PHISHING_COMBO
         flags.append(
@@ -363,6 +405,10 @@ async def inspect_url_forensics(
     client: Optional[httpx.AsyncClient] = None,
     resolver: Optional[Callable[[str], List[str]]] = None,
 ) -> Dict[str, Any]:
+    """
+    Hàm chính soi URL của Lớp 1:
+    Trích xuất link → kiểm tra SSRF từng bước → lần tối đa 5 hop redirect → soi HTML DOM.
+    """
     candidates = extract_candidate_urls(text=text, explicit_url=url)
     if not candidates:
         return {
@@ -392,7 +438,7 @@ async def inspect_url_forensics(
 
     owns_client = client is None
     active_client = client or httpx.AsyncClient(
-        follow_redirects=False,
+        follow_redirects=False,  # Tự lần tay từng hop để chặn SSRF ở mọi bước chuyển hướng
         timeout=httpx.Timeout(timeout_sec),
         headers={"User-Agent": URL_INSPECTOR_USER_AGENT},
     )
@@ -410,6 +456,7 @@ async def inspect_url_forensics(
                     "flags": [f"Chặn SSRF: chuyển hướng sang giao thức không hợp lệ ({parsed.scheme})"],
                 }
 
+            # Kiểm tra SSRF trước khi gửi bất kỳ request HTTP nào
             host = parsed.hostname or ""
             safe, ssrf_reason = is_safe_public_host(host, resolver=resolver)
             if not safe:
@@ -425,6 +472,7 @@ async def inspect_url_forensics(
                 fetch_error = ssrf_reason
                 break
 
+            # Dừng ngay nếu đường dẫn trỏ thẳng tới file cài đặt .apk (không tải file độc hại)
             if parsed.path.lower().endswith(APK_EXTENSION):
                 direct_apk = True
                 break
@@ -436,6 +484,7 @@ async def inspect_url_forensics(
                 fetch_error = f"Không truy cập được trang đích ({type(exc).__name__})"
                 break
 
+            # Lần tiếp nếu server trả mã HTTP 3xx Redirect
             if resp.status_code in REDIRECT_STATUS_CODES and resp.headers.get("location"):
                 nxt = urljoin(current, resp.headers["location"].strip())
                 if nxt not in chain:
@@ -443,11 +492,13 @@ async def inspect_url_forensics(
                 current = nxt
                 continue
 
+            # Dừng ngay nếu Content-Type là gói cài đặt Android APK
             ctype = (resp.headers.get("content-type") or "").lower()
             if APK_CONTENT_TYPE in ctype:
                 direct_apk = True
                 break
 
+            # Kiểm tra redirect bằng meta refresh / JS ngắn; nếu không có thì giữ HTML để soi DOM
             if "text/html" in ctype or not ctype:
                 body = resp.text[:MAX_HTML_BYTES]
                 client_redirect = extract_client_redirect(body, current)
