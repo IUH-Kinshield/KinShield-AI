@@ -11,6 +11,7 @@ from app.forensics.url_inspector import (
     is_official_vn_domain,
     is_safe_public_host,
 )
+from app.forensics.vietqr_parser import _crc16_ccitt_false, parse_vietqr_payload
 from app.services.xray_analyzer import heuristic_xray_analysis
 
 
@@ -67,6 +68,8 @@ def run_forensics_tests() -> None:
     assert ok_public
     assert is_official_vn_domain("momo.vn")
     assert is_official_vn_domain("pay.momo.vn")
+    assert is_official_vn_domain("kinshield.click")
+    assert is_official_vn_domain("www.kinshield.click")
     assert not is_official_vn_domain("m0mo-hoantien.xyz")
     assert not is_official_vn_domain("docs.google.com")
     assert not is_official_vn_domain("sites.google.com")
@@ -159,12 +162,31 @@ def run_forensics_tests() -> None:
     assert xray.forensics is not None
     assert xray.findings[1].score == 99
 
+    # 8. Offline EMVCo VietQR TLV Parser (valid CRC + tampered CRC)
+    qr_body = (
+        "000201010212"
+        "38540010A00000072701240006970436011001234567890208QRIBFTTA"
+        "5303704540750000005802VN62150811COC PHONG 16304"
+    )
+    valid_qr = qr_body + _crc16_ccitt_false(qr_body)
+    qr_decoded = parse_vietqr_payload(f"Chuyển khoản theo mã: {valid_qr}")
+    assert qr_decoded is not None
+    assert qr_decoded["bankBin"] == "970436"
+    assert qr_decoded["bankName"] == "Vietcombank"
+    assert qr_decoded["accountNumber"] == "0123456789"
+    assert qr_decoded["amountVnd"] == 5000000
+    assert qr_decoded["crcValid"] is True
+
+    bad_crc_qr = qr_body + "FFFF"
+    bad_decoded = parse_vietqr_payload(bad_crc_qr)
+    assert bad_decoded is not None and bad_decoded["crcValid"] is False
+
     print(
         f"FORENSICS OK: ssrf=7/7 | phish={phish_res['forensicsScore']} | "
         f"apk={apk_res['forensicsScore']} | official={official_res['forensicsScore']} | "
         f"news={news_res['forensicsScore']} | clean_img={clean_img['forensicsScore']} | "
         f"tampered_img={tampered_img['forensicsScore']} (ela_spike={tampered_img['ela']['spikeRatio']}x) | "
-        f"fused={fused['combinedScore']}"
+        f"fused={fused['combinedScore']} | vietqr={qr_decoded['bankName']}/{qr_decoded['accountNumber']}"
     )
 
 
