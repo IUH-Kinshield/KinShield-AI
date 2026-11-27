@@ -24,6 +24,7 @@ from app.core.prompt_loader import load_prompt
 from app.forensics.fusion import fuse_forensics_signals
 from app.forensics.image_forensics import analyze_image_forensics
 from app.forensics.url_inspector import inspect_url_forensics
+from app.forensics.vietqr_parser import parse_vietqr_payload
 from app.providers.claude_client import call_claude_json
 from app.rag.qdrant_store import get_scam_rag
 from app.schemas.xray import AgentFinding, XRayAnalysisResponse
@@ -60,10 +61,12 @@ def heuristic_xray_analysis(
     """
     raw = f"{text or ''} {url or ''}".strip()
     norm = _strip_accents(raw)
-    t1 = tier1_signals or {}
+    t1 = dict(tier1_signals or {})
     t1_score = int(t1.get("riskScore", 0) or 0)
     t1_flags: List[str] = list(t1.get("flags", []) or [])
-    vietqr = t1.get("vietQr")
+    vietqr = t1.get("vietQr") or parse_vietqr_payload(raw)
+    if vietqr and not t1.get("vietQr"):
+        t1["vietQr"] = vietqr
 
     # Lấy báo cáo đã hợp nhất từ 3 bộ máy (Lọc nhanh Core + URL + Ảnh)
     fused = forensics_report or fuse_forensics_signals(t1, None, None)
@@ -115,10 +118,17 @@ def heuristic_xray_analysis(
         a1_score = 92
         a1_detail = "Phát hiện yêu cầu mã OTP hoặc mật khẩu — ví điện tử và ngân hàng không bao giờ hỏi thông tin này."
     elif vietqr:
-        a1_score = 55
+        a1_score = 55 if vietqr.get("crcValid") is not False else 78
+        amount_note = (
+            f" • {int(vietqr['amountVnd']):,}₫".replace(",", ".")
+            if vietqr.get("amountVnd")
+            else ""
+        )
+        crc_note = " • CẢNH BÁO: Mã CRC QR không hợp lệ!" if vietqr.get("crcValid") is False else ""
         a1_detail = (
             f"Giải mã VietQR: {vietqr.get('bankName', 'Ngân hàng')} • "
-            f"STK {vietqr.get('accountNumber', 'Ẩn')}. Cần đối chiếu kỹ tên người nhận."
+            f"STK {vietqr.get('accountNumber', 'Ẩn')}{amount_note}{crc_note}. "
+            "Cần đối chiếu kỹ tên người nhận."
         )
 
     # Agent 2: Bằng chứng pháp y cứng từ URL Inspector & Image Forensics (ELA + EXIF)
@@ -268,7 +278,18 @@ async def analyze_xray_multiagent(
     """
     rag_query = " ".join(part for part in (text or "", url or "") if part).strip()
 
-    # Bước 1: Chạy SONG SONG 3 công cụ pháp y & tra cứu vector (0 token LLM)
+    # Bước 1: Giải mã VietQR offline (nếu client chưa gửi sẵn) + chạy SONG SONG 3 bộ máy (0 token LLM)
+    enriched_t1: Dict[str, Any] = dict(tier1_signals or {})
+    if not enriched_t1.get("vietQr"):
+        decoded_qr = parse_vietqr_payload(f"{text or ''} {url or ''}")
+        if decoded_qr:
+            enriched_t1["vietQr"] = decoded_qr
+            if decoded_qr.get("crcValid") is False:
+                enriched_t1["riskScore"] = max(int(enriched_t1.get("riskScore", 0) or 0), 78)
+                flags = list(enriched_t1.get("flags") or [])
+                flags.append("Mã toàn vẹn CRC-16 của VietQR không hợp lệ (nghi QR bị chỉnh sửa)")
+                enriched_t1["flags"] = flags
+
     url_task = inspect_url_forensics(url=url, text=text)
     image_task = asyncio.to_thread(analyze_image_forensics, image_base64)
     rag_task = asyncio.to_thread(get_scam_rag().search, rag_query, 3)
@@ -279,10 +300,12 @@ async def analyze_xray_multiagent(
 
     # Bước 2: Hợp nhất điểm bằng chứng cứng (Max + điểm cộng hưởng)
     fused_forensics = fuse_forensics_signals(
-        tier1_signals=tier1_signals,
+        tier1_signals=enriched_t1,
         url_report=url_report,
         image_report=image_report,
     )
+    if enriched_t1.get("vietQr"):
+        fused_forensics["vietQr"] = enriched_t1["vietQr"]
 
     # Bước 3: Gửi toàn bộ bằng chứng sang Claude Vision để phân tích ngữ cảnh & viết lời khuyên
     if get_settings().claude_configured:
@@ -290,7 +313,7 @@ async def analyze_xray_multiagent(
         prompt = spec.render_user(
             text=text or "(Không có)",
             url=url or "(Không có)",
-            tier1_json=json.dumps(tier1_signals or {}, ensure_ascii=False),
+            tier1_json=json.dumps(enriched_t1, ensure_ascii=False),
             forensics_json=json.dumps(fused_forensics, ensure_ascii=False),
             rag_context_json=json.dumps(matched_patterns, ensure_ascii=False),
         )
@@ -323,7 +346,7 @@ async def analyze_xray_multiagent(
         text=text,
         url=url,
         has_image=bool(image_base64),
-        tier1_signals=tier1_signals,
+        tier1_signals=enriched_t1,
         forensics_report=fused_forensics,
         matched_patterns=matched_patterns,
     )

@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 import yaml
 
 from qdrant_client import QdrantClient
@@ -37,11 +38,15 @@ class ScamPatternRAG:
         url = self._settings.qdrant_url
         if url:
             try:
-                client = QdrantClient(
-                    url=url,
-                    api_key=self._settings.qdrant_api_key or None,
-                    timeout=3.0,
-                )
+                parsed = urlparse(url)
+                kwargs: Dict[str, Any] = {
+                    "url": url,
+                    "api_key": self._settings.qdrant_api_key or None,
+                    "timeout": 3.0,
+                }
+                if parsed.scheme == "https" and parsed.port is None:
+                    kwargs["port"] = 443
+                client = QdrantClient(**kwargs)
                 client.get_collections()
                 self.qdrant_mode = f"remote:{url}"
                 return client

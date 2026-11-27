@@ -6,6 +6,7 @@
 # Only include official domains where arbitrary users cannot host custom phishing forms.
 # Intentionally excludes open user-content hosts (google.com/forms, sites.google.com, facebook.com).
 OFFICIAL_VN_DOMAINS = (
+    "kinshield.click",
     "momo.vn",
     "zalopay.vn",
     "dichvucong.gov.vn",
