@@ -30,27 +30,27 @@ class Settings:
         )
 
 
+def _clean_env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip().strip('"').strip("'").strip()
+
+
 def get_settings() -> Settings:
-    api_key = (
-        os.getenv("ANTHROPIC_API_KEY", "").strip()
-        or os.getenv("CLAUDE_API_KEY", "").strip()
-    )
-    text_model = os.getenv("ANTHROPIC_MODEL", "").strip() or "claude-haiku-5-5"
+    api_key = _clean_env("ANTHROPIC_API_KEY") or _clean_env("CLAUDE_API_KEY")
+    text_model = _clean_env("ANTHROPIC_MODEL") or "claude-haiku-4-5-20251001"
     vision_model = (
-        os.getenv("ANTHROPIC_VISION_MODEL", "").strip()
-        or os.getenv("ANTHROPIC_MODEL", "").strip()
-        or "claude-sonnet-5-5"
+        _clean_env("ANTHROPIC_VISION_MODEL")
+        or _clean_env("ANTHROPIC_MODEL")
+        or "claude-sonnet-4-5-20250929"
     )
+    base_url = _clean_env("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+    if base_url.endswith("/v1"):
+        base_url = base_url[:-3].rstrip("/")
     return Settings(
-        port=int(os.getenv("PORT", "8000")),
+        port=int(_clean_env("PORT", "8000") or "8000"),
         anthropic_api_key=api_key,
         anthropic_model=text_model,
         anthropic_vision_model=vision_model,
-        anthropic_base_url=(
-            os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
-            .strip()
-            .rstrip("/")
-        ),
+        anthropic_base_url=base_url or "https://api.anthropic.com",
         tts_voice=os.getenv("TTS_VOICE", "vi-VN-HoaiMyNeural").strip(),
         prompt_reload=os.getenv("PROMPT_RELOAD", "").lower() in {"1", "true", "yes"},
         qdrant_url=os.getenv("QDRANT_URL", "").strip(),

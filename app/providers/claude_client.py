@@ -1,11 +1,31 @@
 import json
+import logging
 import re
 from typing import Any, Dict, List, Optional
 import httpx
 
 from app.core.config import get_settings
 
+logger = logging.getLogger("kinshield.claude")
+
 SUPPORTED_IMAGE_MIMES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+
+_last_claude_error: Optional[str] = None
+
+
+def get_last_claude_error() -> Optional[str]:
+    return _last_claude_error
+
+
+def _record_claude_error(message: str) -> None:
+    global _last_claude_error
+    _last_claude_error = message[:300]
+    logger.warning("Claude API error: %s", _last_claude_error)
+
+
+def _clear_claude_error() -> None:
+    global _last_claude_error
+    _last_claude_error = None
 
 
 def extract_json_object(raw_text: str) -> Dict[str, Any]:
@@ -27,7 +47,7 @@ async def call_claude_json(
     image_base64: Optional[str] = None,
     image_mime: Optional[str] = None,
     max_tokens: int = 1200,
-    timeout_sec: float = 12.0,
+    timeout_sec: float = 18.0,
 ) -> Optional[tuple[Dict[str, Any], str]]:
     settings = get_settings()
     if not settings.claude_configured:
@@ -70,14 +90,20 @@ async def call_claude_json(
         "content-type": "application/json",
     }
 
-    async with httpx.AsyncClient(timeout=timeout_sec) as client:
-        res = await client.post(
-            f"{settings.anthropic_base_url}/v1/messages",
-            headers=headers,
-            json=payload,
-        )
-        res.raise_for_status()
-        body = res.json()
+    url = f"{settings.anthropic_base_url}/v1/messages"
+    try:
+        async with httpx.AsyncClient(timeout=timeout_sec) as client:
+            res = await client.post(url, headers=headers, json=payload)
+            if res.status_code >= 400:
+                detail = res.text[:240].replace("\n", " ")
+                _record_claude_error(f"HTTP {res.status_code} ({model}): {detail}")
+                res.raise_for_status()
+            body = res.json()
+    except httpx.HTTPStatusError:
+        raise
+    except Exception as exc:
+        _record_claude_error(f"{type(exc).__name__} ({model}): {exc}")
+        raise
 
     text_parts = [
         block.get("text", "")
@@ -86,5 +112,9 @@ async def call_claude_json(
     ]
     combined = "\n".join(text_parts).strip()
     if not combined:
+        _record_claude_error(f"Empty content from {model}")
         return None
-    return extract_json_object(combined), model
+
+    parsed = extract_json_object(combined)
+    _clear_claude_error()
+    return parsed, model

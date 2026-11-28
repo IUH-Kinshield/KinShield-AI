@@ -180,7 +180,21 @@ def heuristic_xray_analysis(
     final_score = min(99, max(a1_score, a2_score, a3_score, fused_score))
     level = _score_to_level(final_score)
 
-    if final_score >= 75:
+    # An toàn khi gửi ảnh nhưng không có Claude Vision/OCR: KHÔNG BAO GIỜ báo SAFE 12đ cho ảnh chưa đọc được nội dung
+    if has_image and not (text or "").strip() and not (url or "").strip() and final_score < 50:
+        final_score = 52
+        level = "WARN"
+        category = "Ảnh chưa được AI đọc chữ — cần kiểm tra kỹ"
+        verdict = "Chưa thể đọc hết chữ trong ảnh — không nên tin tưởng ngay ảnh chụp này"
+        voice = (
+            "Hiện bộ phận đọc chữ trên ảnh đang tạm bận nên chưa kiểm tra được nội dung trong ảnh chụp này. "
+            "Cô chú khoan vội bấm link hay chuyển tiền theo ảnh, hãy kiểm tra số dư thật hoặc gọi con xem cùng nhé."
+        )
+        actions = [
+            "Không tin ảnh biên lai hay thông báo cắt điện — hãy mở app ngân hàng kiểm tra số dư thật.",
+            "Gọi trực tiếp cho người thân để xác minh trước khi chuyển tiền.",
+        ]
+    elif final_score >= 75:
         verdict = f"Phát hiện nguy cơ cao: {category}"
         voice = (
             str(top_rag.get("elderly_advice"))
