@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import time
 from typing import Dict
+from urllib.parse import urlparse
 from fastapi import APIRouter
 
 from app.core.config import get_settings
@@ -23,6 +24,8 @@ def _build_health_payload() -> Dict[str, object]:
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "active_provider": "claude" if settings.claude_configured else "heuristic-fallback",
         "claude_configured": settings.claude_configured,
+        "cf_gateway_auth_configured": bool(settings.cf_aig_token),
+        "anthropic_base_host": urlparse(settings.anthropic_base_url).netloc,
         "last_claude_error": get_last_claude_error(),
         "text_model": settings.anthropic_model,
         "vision_model": settings.anthropic_vision_model,

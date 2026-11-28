@@ -85,10 +85,17 @@ async def call_claude_json(
         "messages": [{"role": "user", "content": content_blocks}],
     }
     headers = {
-        "x-api-key": settings.anthropic_api_key,
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
     }
+    if settings.anthropic_api_key and not settings.anthropic_api_key.startswith(
+        "sk-ant-your_"
+    ):
+        headers["x-api-key"] = settings.anthropic_api_key
+    if settings.cf_aig_token:
+        headers["cf-aig-authorization"] = f"Bearer {settings.cf_aig_token}"
+        if "api.cloudflare.com" in settings.anthropic_base_url:
+            headers["Authorization"] = f"Bearer {settings.cf_aig_token}"
 
     url = f"{settings.anthropic_base_url}/v1/messages"
     try:
