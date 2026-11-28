@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from app.core.config import get_settings
 from app.core.prompt_loader import load_prompt
+from app.providers.claude_client import get_last_claude_error
 from app.rag.qdrant_store import get_scam_rag
 
 router = APIRouter(tags=["health"])
@@ -22,6 +23,7 @@ def _build_health_payload() -> Dict[str, object]:
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "active_provider": "claude" if settings.claude_configured else "heuristic-fallback",
         "claude_configured": settings.claude_configured,
+        "last_claude_error": get_last_claude_error(),
         "text_model": settings.anthropic_model,
         "vision_model": settings.anthropic_vision_model,
         "prompts": {
