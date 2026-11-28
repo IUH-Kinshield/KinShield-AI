@@ -38,7 +38,7 @@ def extract_json_object(raw_text: str) -> Dict[str, Any]:
         end = cleaned.rfind("}")
         if start != -1 and end != -1 and end > start:
             cleaned = cleaned[start : end + 1]
-    return json.loads(cleaned)
+    return json.loads(cleaned, strict=False)
 
 
 async def call_claude_json(
@@ -122,6 +122,10 @@ async def call_claude_json(
         _record_claude_error(f"Empty content from {model}")
         return None
 
-    parsed = extract_json_object(combined)
+    try:
+        parsed = extract_json_object(combined)
+    except Exception as exc:
+        _record_claude_error(f"JSONParseError ({model}): {exc}")
+        raise
     _clear_claude_error()
     return parsed, model

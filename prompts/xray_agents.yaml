@@ -38,3 +38,4 @@ user_template: |
   - Nếu Tầng 1 hoặc Active Forensics bắt được typosquatting thương hiệu VN, tệp .apk, web giả thương hiệu có form mật khẩu/OTP, hoặc ảnh bill có dấu vết chỉnh sửa mạnh thì risk_score tối thiểu >= 85.
   - Nếu Active Forensics xác nhận tên miền chính chủ VN (isOfficial=true) và nội dung bình thường thì giữ risk_score ở mức thấp (<30).
   - level: SAFE (<50), WARN (50-74), BLOCK (75-89), LOCKDOWN (>=90).
+  - BẮT BUỘC viết ngắn gọn để phản hồi nhanh: mỗi trường `detail` trong `findings` tối đa 25 từ (1 câu súc tích), không xuống dòng trong chuỗi, và KHÔNG dùng dấu ngoặc kép `"` bên trong giá trị chuỗi JSON (dùng dấu nháy đơn `'...'` nếu cần trích dẫn).

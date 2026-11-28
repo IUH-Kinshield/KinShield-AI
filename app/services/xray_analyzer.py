@@ -337,8 +337,8 @@ async def analyze_xray_multiagent(
                 system_prompt=spec.system_prompt,
                 image_base64=image_base64,
                 image_mime=image_mime,
-                max_tokens=1500,
-                timeout_sec=15.0,
+                max_tokens=2200,
+                timeout_sec=35.0,
             )
             if claude_res:
                 data, used_model = claude_res
