@@ -77,10 +77,9 @@ async def call_claude_json(
         )
     content_blocks.append({"type": "text", "text": prompt})
 
-    payload = {
+    payload: Dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
-        "temperature": 0.1,
         "system": system_prompt,
         "messages": [{"role": "user", "content": content_blocks}],
     }
