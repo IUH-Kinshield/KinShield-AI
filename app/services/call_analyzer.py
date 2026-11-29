@@ -298,7 +298,7 @@ async def analyze_call_chunk(
                 prompt=prompt,
                 system_prompt=spec.system_prompt,
                 max_tokens=1200,
-                timeout_sec=18.0,
+                timeout_sec=7.5,
             )
             if claude_res:
                 data, used_model = claude_res

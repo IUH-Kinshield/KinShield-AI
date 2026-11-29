@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class CallChunkRequest(BaseModel):
@@ -26,5 +26,13 @@ class CallAnalysisResponse(BaseModel):
     detected_tactics: List[str] = Field(default_factory=list)
     counter_question: Optional[str] = None
     voice_warning_script: Optional[str] = None
+    voice_warning: Optional[str] = None
     matched_patterns: List[Dict[str, Any]] = Field(default_factory=list)
     engine: str = "heuristic-fallback"
+
+    @model_validator(mode="after")
+    def sync_voice_warning_fields(self) -> "CallAnalysisResponse":
+        script = self.voice_warning_script or self.voice_warning
+        self.voice_warning_script = script
+        self.voice_warning = script
+        return self
