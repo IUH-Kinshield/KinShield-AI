@@ -9,6 +9,7 @@ from app.core.prompt_loader import load_prompt
 from app.providers.claude_client import get_last_claude_error
 from app.rag.qdrant_store import get_scam_rag
 
+# Health endpoint for monitoring & Dokploy auto-deploy verification.
 router = APIRouter(tags=["health"])
 _STARTED_AT = time.monotonic()
 
