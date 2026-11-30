@@ -46,3 +46,20 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Trigger Dokploy Auto-Deploy
+        if: github.ref == 'refs/heads/main'
+        env:
+          DOKPLOY_URL: ${{ secrets.DOKPLOY_URL || 'https://dokploy.kinshield.click' }}
+          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+          DOKPLOY_APPLICATION_ID: ${{ secrets.DOKPLOY_APPLICATION_ID }}
+        run: |
+          if [ -z "$DOKPLOY_API_KEY" ] || [ -z "$DOKPLOY_APPLICATION_ID" ]; then
+            echo "Skipping Dokploy auto-deploy: DOKPLOY_API_KEY or DOKPLOY_APPLICATION_ID secret is not set."
+            exit 0
+          fi
+          curl -fsSL -X POST "${DOKPLOY_URL%/}/api/application.deploy" \
+            -H "Content-Type: application/json" \
+            -H "x-api-key: ${DOKPLOY_API_KEY}" \
+            -d "{\"applicationId\":\"${DOKPLOY_APPLICATION_ID}\"}"
+          echo "Triggered Dokploy deploy for AI Service."
