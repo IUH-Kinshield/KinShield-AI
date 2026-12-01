@@ -26,6 +26,11 @@ try:
 except ImportError:  # pragma: no cover
     exifread = None  # type: ignore[assignment]
 
+try:
+    import zxingcpp
+except ImportError:  # pragma: no cover
+    zxingcpp = None  # type: ignore[assignment]
+
 from PIL import Image, ImageChops
 
 from app.forensics.constants import (
@@ -234,6 +239,17 @@ def analyze_image_forensics(image_base64: Optional[str]) -> Dict[str, Any]:
             f"ELA ghi nhận chênh lệch nén cục bộ ({ela['spikeRatio']}x) — cần đối chiếu số dư thật trước khi giao dịch"
         )
 
+    # Bước 3: Giải mã QR trực tiếp từ ảnh (nếu ảnh chứa mã VietQR hoặc đường dẫn QR)
+    decoded_qr_payloads: List[str] = []
+    if zxingcpp is not None:
+        try:
+            barcodes = zxingcpp.read_barcodes(rgb)
+            for bc in barcodes:
+                if bc.text and bc.text.strip():
+                    decoded_qr_payloads.append(bc.text.strip())
+        except Exception:
+            pass
+
     return {
         "checked": True,
         "forensicsScore": min(IMAGE_SCORE_MAX, score),
@@ -243,5 +259,6 @@ def analyze_image_forensics(image_base64: Optional[str]) -> Dict[str, Any]:
         "matchedEditors": meta["matchedEditors"],
         "thumbnailMismatch": meta["thumbnailMismatch"],
         "ela": ela,
+        "decodedQrPayloads": decoded_qr_payloads,
         "flags": flags,
     }

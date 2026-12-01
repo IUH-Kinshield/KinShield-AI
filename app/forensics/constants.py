@@ -28,6 +28,16 @@ OFFICIAL_VN_DOMAINS = (
     "viettelpost.com.vn",
     "vnpost.vn",
     "shopee.vn",
+    "vietnamairlines.com",
+    "vietjetair.com",
+    "vnexpress.net",
+    "tuoitre.vn",
+    "vtv.vn",
+    "evn.com.vn",
+    "evnhcmc.vn",
+    "viettel.vn",
+    "vnpt.com.vn",
+    "mobifone.vn",
 )
 
 RISKY_TLDS = (

@@ -54,7 +54,7 @@ def heuristic_call_analysis(
     tactics: List[str] = []
 
     # --- Bước 1: Đo 6 vector tâm lý thao túng ---
-    # 1) Uy quyền (giả công an, viện kiểm sát, ngân hàng, shipper...)
+    # 1) Uy quyền (giả công an, viện kiểm sát, ngân hàng, điện lực, thuế, shipper...)
     authority = 10
     if any(
         k in norm
@@ -69,13 +69,21 @@ def heuristic_call_analysis(
             "tong dai",
             "nhan vien momo",
             "ngan hang",
+            "dien luc",
+            "evn",
+            "bao hiem xa hoi",
+            "csgt",
+            "cuc thue",
+            "co quan dieu tra",
+            "ky thuat vien",
+            "giam doc san",
         ]
     ):
         authority = 86
-        tactics.append("Giả danh công an hoặc nhân viên ngân hàng")
-    elif any(k in norm for k in ["shipper", "giao hang", "buu ta", "cskh"]):
-        authority = 48
-        tactics.append("Giả danh người giao hàng gọi thu phí lạ")
+        tactics.append("Giả danh cơ quan chức năng, điện lực hoặc nhân viên ngân hàng")
+    elif any(k in norm for k in ["shipper", "giao hang", "buu ta", "cskh", "nha chua", "thu ky thay"]):
+        authority = 55
+        tactics.append("Giả danh người giao hàng hoặc tổ chức uy tín gọi thu phí lạ")
 
     # 2) Gấp gáp (ép xử lý trong vài phút để cha mẹ không kịp kiểm chứng)
     urgency = 10
@@ -86,6 +94,9 @@ def heuristic_call_analysis(
             "30 phut",
             "10 phut",
             "60 giay",
+            "30 giay",
+            "2 gio",
+            "2 tieng",
             "ngay lap tuc",
             "khan cap",
             "gap lam",
@@ -93,12 +104,17 @@ def heuristic_call_analysis(
             "ngay bay gio",
             "sap sap nguon",
             "phong mo",
+            "ngay tai cho",
+            "hom nay",
+            "dong cong",
+            "lien di",
+            "nhanh",
         ]
     ):
         urgency = 92
         tactics.append("Hối thúc làm gấp trong vài phút để không kịp suy nghĩ")
 
-    # 3) Sợ hãi (dọa rửa tiền, khởi tố, tai nạn cấp cứu, trừ tiền tự động)
+    # 3) Sợ hãi (dọa rửa tiền, khởi tố, tai nạn cấp cứu, cắt điện, mất lương hưu, bồi thường)
     fear = 8
     if any(
         k in norm
@@ -113,10 +129,20 @@ def heuristic_call_analysis(
             "tai nan",
             "cap cuu",
             "bi phat",
+            "cat dien",
+            "mat luong huu",
+            "bo tron",
+            "bi hack",
+            "mat sach tien",
+            "van han",
+            "boi thuong",
+            "khong mo",
+            "nga xe",
+            "lam hong xe",
         ]
     ):
         fear = 92
-        tactics.append("Dọa dính vụ án, tai nạn hoặc bị trừ tiền tự động")
+        tactics.append("Dọa dính vụ án, tai nạn, cắt điện hoặc bị trừ tiền tự động")
 
     # 4) Cô lập gia đình (dấu hiệu đặc trưng nhất: "cấm kể cho con", "giữ bí mật")
     isolation = 5
@@ -126,10 +152,20 @@ def heuristic_call_analysis(
             "khong duoc ke",
             "khong noi ai",
             "giu bi mat",
+            "giu kin",
             "vu an mat",
+            "dieu tra mat",
             "dung noi cho con",
+            "dung ke",
+            "dung bao",
+            "cam bao",
+            "dung ban voi",
             "dung goi lai",
+            "dung goi cho bo me",
+            "dung goi cho ai",
             "tuyet doi khong chia se",
+            "cho vang nguoi",
+            "khong duoc tat may",
             "mot minh",
         ]
     ):
@@ -140,33 +176,92 @@ def heuristic_call_analysis(
     greed = 0
     if any(
         k in norm
-        for k in ["trung thuong", "hoan tien", "hoa hong", "viec nhe", "nhan qua", "mien phi"]
+        for k in [
+            "trung thuong",
+            "hoan tien",
+            "hoa hong",
+            "viec nhe",
+            "nhan qua",
+            "cong tac vien",
+            "nhiem vu",
+            "san vang",
+            "loi nhuan",
+            "chiet khau",
+            "co phieu noi bo",
+            "song lon",
+            "luong 1 trieu",
+            "rut loi",
+        ]
     ):
-        greed = 82
-        tactics.append("Hứa thưởng tiền hoặc hoàn tiền bất thường")
+        greed = 84
+        tactics.append("Hứa thưởng tiền, việc nhẹ lương cao hoặc lợi nhuận bất thường")
 
-    # 6) Đòi tiền / OTP / Cài .apk (bước chốt hạ gây mất tiền)
+    # 6) Đòi tiền / OTP / Cài .apk / Điều khiển từ xa AnyDesk
     financial = 5
     if any(
         k in norm
         for k in [
             "chuyen tien",
             "chuyen khoan",
+            "chuyen gap",
+            "chuyen tam",
+            "chuyen ngay",
+            "chuyen toan bo",
+            "nap truoc",
+            "nap thu",
+            "dong tien ngay",
             "xac minh tai khoan",
             "tam giu",
+            "tai khoan bao lanh",
+            "tai khoan dinh danh",
+            "tai khoan ca nhan",
+            "tai khoan ban chau",
+            "niem phong",
+            "ky quy",
+            "cong duc",
             "otp",
+            "o t p",
             "6 so",
             "mat khau",
             "ma pin",
             ".apk",
+            "apk",
+            "anydesk",
+            "teamviewer",
+            "quyen tro nang",
+            "dieu khien tu xa",
+            "cai ung dung",
+            "cai tep",
             "link",
             "stk",
             "so tai khoan",
-            "momo",
+            "mo momo",
+            "chuyen momo",
         ]
     ):
         financial = 98
-        tactics.append("Yêu cầu chuyển tiền, đọc mã OTP hoặc cài tệp lạ")
+        tactics.append("Yêu cầu chuyển tiền, đọc mã OTP hoặc cài ứng dụng điều khiển từ xa")
+
+    # Bảo vệ chống báo nhầm ca bình thường / người thân cảnh báo / tổng đài nhắc không đòi OTP
+    has_benign_disclaimer = any(
+        k in norm
+        for k in [
+            "khong bao gio yeu cau otp",
+            "khong giao dich chuyen tien qua dien thoai",
+            "khong thu bat ky khoan phi",
+            "canh bao bon gia danh",
+            "tuyet doi khong tin",
+            "con ve con dong tien",
+            "ra chi nhanh ngan hang",
+            "ra tru so uy ban phuong",
+        ]
+    )
+    if has_benign_disclaimer and isolation < 50:
+        financial = 5
+        authority = min(authority, 20)
+        fear = min(fear, 15)
+        urgency = min(urgency, 15)
+        tactics = []
 
     # --- Bước 2: Tính tổng điểm có trọng số + luật leo thang tổ hợp ---
     weighted = int(
@@ -298,7 +393,7 @@ async def analyze_call_chunk(
                 prompt=prompt,
                 system_prompt=spec.system_prompt,
                 max_tokens=1200,
-                timeout_sec=7.5,
+                timeout_sec=14.0,
             )
             if claude_res:
                 data, used_model = claude_res

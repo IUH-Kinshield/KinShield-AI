@@ -86,10 +86,19 @@ def heuristic_xray_analysis(
         or bool(url_signals.get("directApk"))
         or bool(url_signals.get("hasApkLink"))
     )
+    url_suspicious_form = (
+        (bool(url_signals.get("hasPasswordInput")) or bool(url_signals.get("hasSensitivePrompt")))
+        and not bool(url_rep.get("isOfficial"))
+        and (
+            bool(url_signals.get("matchedBrands"))
+            or bool(url_signals.get("riskyTld"))
+            or bool(url_signals.get("externalFormAction"))
+            or int(url_rep.get("forensicsScore", 0) or 0) >= 45
+        )
+    )
     has_otp = (
         any(k in norm for k in ["otp", "mat khau", "6 so", "ma pin", "nhap the"])
-        or bool(url_signals.get("hasPasswordInput"))
-        or bool(url_signals.get("hasSensitivePrompt"))
+        or url_suspicious_form
     )
     has_bill = (
         any(
@@ -118,7 +127,27 @@ def heuristic_xray_analysis(
         a1_score = 92
         a1_detail = "Phát hiện yêu cầu mã OTP hoặc mật khẩu — ví điện tử và ngân hàng không bao giờ hỏi thông tin này."
     elif vietqr:
-        a1_score = 55 if vietqr.get("crcValid") is not False else 78
+        qr_purpose_norm = _strip_accents(str(vietqr.get("purpose") or ""))
+        qr_scam_purpose = any(
+            k in qr_purpose_norm
+            for k in [
+                "cong an",
+                "tam giu",
+                "xac minh",
+                "shipper",
+                "hoi vien",
+                "hoan thue",
+                "cat dien",
+                "coc don",
+                "evn",
+            ]
+        )
+        if vietqr.get("crcValid") is False:
+            a1_score = 85
+        elif qr_scam_purpose:
+            a1_score = 84
+        else:
+            a1_score = 24
         amount_note = (
             f" • {int(vietqr['amountVnd']):,}₫".replace(",", ".")
             if vietqr.get("amountVnd")
@@ -311,6 +340,27 @@ async def analyze_xray_multiagent(
     url_report, image_report, matched_patterns = await asyncio.gather(
         url_task, image_task, rag_task
     )
+
+    # Bước 1.5: Nếu ảnh chứa mã QR (đã decode bằng zxing-cpp) → bóc VietQR & kiểm tra CRC-16 ngay
+    qr_payloads = list((image_report or {}).get("decodedQrPayloads") or [])
+    if qr_payloads and not enriched_t1.get("vietQr"):
+        for qr_raw in qr_payloads:
+            decoded_img_qr = parse_vietqr_payload(qr_raw)
+            if decoded_img_qr:
+                enriched_t1["vietQr"] = decoded_img_qr
+                purpose_norm = _strip_accents(str(decoded_img_qr.get("purpose") or ""))
+                flags = list(enriched_t1.get("flags") or [])
+                if decoded_img_qr.get("crcValid") is False:
+                    enriched_t1["riskScore"] = max(int(enriched_t1.get("riskScore", 0) or 0), 86)
+                    flags.append("Mã toàn vẹn CRC-16 của VietQR trong ảnh không hợp lệ (nghi QR bị chỉnh sửa)")
+                elif any(
+                    k in purpose_norm
+                    for k in ["cong an", "tam giu", "xac minh", "shipper", "hoi vien", "hoan thue", "cat dien", "coc don"]
+                ):
+                    enriched_t1["riskScore"] = max(int(enriched_t1.get("riskScore", 0) or 0), 86)
+                    flags.append(f"Nội dung VietQR trong ảnh có dấu hiệu lừa đảo: {decoded_img_qr.get('purpose')}")
+                enriched_t1["flags"] = flags
+                break
 
     # Bước 2: Hợp nhất điểm bằng chứng cứng (Max + điểm cộng hưởng)
     fused_forensics = fuse_forensics_signals(

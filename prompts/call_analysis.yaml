@@ -32,4 +32,5 @@ user_template: |
   Quy tắc chấm điểm bắt buộc:
   - level: SAFE (<55), WARN (55-74), BLOCK (75-89), LOCKDOWN (>=90).
   - kill_chain_stage: 0 (bình thường), 1 (giả danh), 2 (gây sợ/gấp gáp), 3 (cô lập cấm kể ai), 4 (đòi chuyển tiền/OTP/cài APK/bấm link độc).
+  - Chống báo nhầm ca bình thường: nếu người thân gọi nhắc cha mẹ cảnh giác lừa đảo, hoặc ngân hàng/công an khu vực chỉ hẹn trực tiếp ra chi nhánh hay trụ sở Ủy ban phường miễn phí (không thu phí, không đòi OTP, không yêu cầu chuyển tiền qua điện thoại, không dặn giấu gia đình) thì chấm SAFE (<45).
   - Văn phong chung cho mọi trường chữ: lời nói thường ngày, không viết IN HOA, không dùng dấu chấm than, không dùng thuật ngữ kỹ thuật hay tiếng Anh (OTP được phép).
